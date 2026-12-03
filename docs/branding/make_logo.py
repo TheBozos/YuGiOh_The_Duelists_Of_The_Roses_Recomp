@@ -1,5 +1,5 @@
 """The Bozos' logo (python make_logo.py), Twisted Metal: Black's variant (python make_logo.py tmb), Valkyrie Profile 2:
-Silmeria's (python make_logo.py vp2s) The Lord of the Rings: The Third Age's (python make_logo.py tta) and Onimusha: Warlords' (python make_logo.py oni): a clown face
+Silmeria's (python make_logo.py vp2s) The Lord of the Rings: The Third Age's (python make_logo.py tta) Onimusha: Warlords' (python make_logo.py oni) and Yu-Gi-Oh! The Duelists of the Roses' (python make_logo.py dotr): a clown face
 drawn from retro console shapes (cross and triangle eyes, a round red nose, square teeth), on the PS2 BIOS blue with boot
 towers, in RecompWatcher's colours. Writes PNGs: the icon, the wordmark, a banner; vp2s and tta also write the game
 window's icon (port/app/vp2s.ico, runtime/app/tta.ico, runtime/app/onimusha.ico). From TMB_Recomp's docs/branding/make_logo.py, as VP2S_Recomp has it.
@@ -94,11 +94,14 @@ def glow_shape(canvas, draw_fn, blur, strength=1.0):
     canvas.alpha_composite(g)
 
 
-def clown(canvas, cx, cy, r, fire=False, wings=False, ring=False, kabuto=False):
+def clown(canvas, cx, cy, r, fire=False, wings=False, ring=False, kabuto=False, cards=False):
     """The clown face, centred at (cx, cy), radius r (in canvas pixels). fire: flames for hair and no hat (Twisted Metal:
     Black's variant); wings: a winged helmet, no puffs and no hat (Valkyrie Profile 2's); ring: a dark rider's hood and a
-    glowing gold ring above it, no puffs and no hat (The Third Age's)."""
+    glowing gold ring above it, no puffs and no hat (The Third Age's); cards: a fan of face-down cards behind the head and
+    a red and a white rose crossed under the chin (The Duelists of the Roses')."""
     lw = max(2, int(r * 0.075))
+    if cards:
+        card_fan(canvas, cx, cy, r)
     if fire:
         fire_hair(canvas, cx, cy, r)
     if kabuto:
@@ -172,6 +175,8 @@ def clown(canvas, cx, cy, r, fire=False, wings=False, ring=False, kabuto=False):
     dd = ImageDraw.Draw(canvas)
     nr = r * 0.19
     dd.ellipse([cx - nr * 0.55, cy + r * 0.04 - nr * 0.62, cx - nr * 0.15, cy + r * 0.04 - nr * 0.22], fill=(255, 220, 225, 200))
+    if cards:
+        crossed_roses(canvas, cx, cy + r * 1.0, r)
 
 
 def scanlines(img, step):
@@ -218,15 +223,18 @@ def icon(px):
 
 
 def wordmark(w, h, transparent, title='THE BOZOS', subtitle='PS2 RECOMPILATION  ·  BOUBOU666 & ARZAROTH', fire=False, title_size=0.33,
-             wings=False, ring=False, kabuto=False):
+             wings=False, ring=False, kabuto=False, cards=False):
     W, H = w * SS, h * SS
     img = Image.new('RGBA', (W, H), (0, 0, 0, 0)) if transparent else background(W, H).convert('RGBA')
     if not transparent:
         img.alpha_composite(towers(H * 0.55, W, H, H * 1.04, 16, seed=11, dim=0.55))
+        if cards:
+            img.alpha_composite(falling_petals(W, H, 26, seed=5))
     cr = H * 0.25
     helmet = fire or wings or ring or kabuto
-    clown(img, H * 0.62, H * (0.64 if kabuto else 0.62 if helmet else 0.58), cr * (0.86 if kabuto else 0.92 if helmet else 1.0),
-          fire=fire, wings=wings, ring=ring, kabuto=kabuto)
+    clown(img, H * 0.62, H * (0.64 if kabuto else 0.5 if cards else 0.62 if helmet else 0.58),
+          cr * (0.86 if kabuto else 0.78 if cards else 0.92 if helmet else 1.0),
+          fire=fire, wings=wings, ring=ring, kabuto=kabuto, cards=cards)
     ox, oy = int(H * 1.1), int(H * 0.10)
     tw, th = int(W - ox), int(H * 0.55)
     # The title as large as title_size allows, smaller when it would not fit the space right of the clown.
@@ -523,17 +531,122 @@ def icon_oni(px):
     return bg.resize((px, px), Image.LANCZOS)
 
 
+# Yu-Gi-Oh! The Duelists of the Roses: a card game in a war of two roses. The clown before a fan of face-down cards (plain
+# backs: a gold frame and a diamond, no game art), a red and a white rose crossed under its chin, petals falling.
+CARD_BACK = (52, 40, 110)
+CARD_BACK_LIT = (86, 70, 170)
+GOLD = (236, 196, 98)
+ROSE_RED = (214, 38, 64)
+ROSE_RED_DARK = (128, 16, 40)
+ROSE_WHITE = (246, 242, 236)
+ROSE_WHITE_DARK = (186, 176, 170)
+LEAF = (58, 150, 92)
+LEAF_DARK = (30, 92, 56)
+
+
+def card_fan(canvas, cx, cy, r):
+    """Three face-down cards fanned behind the head, pivoting below it: violet backs, a gold frame, a gold diamond."""
+    cw, ch = r * 1.05, r * 1.5
+    pivot = (cx, cy + r * 1.1)
+    for angle in (28, -28, 0):
+        layer = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        x0, y0 = cx - cw / 2, cy - r * 1.7
+        lw = max(2, int(r * 0.04))
+        d.rounded_rectangle([x0, y0, x0 + cw, y0 + ch], radius=r * 0.1, fill=CARD_BACK + (255,), outline=GOLD + (255,), width=lw)
+        m = r * 0.12
+        d.rounded_rectangle([x0 + m, y0 + m, x0 + cw - m, y0 + ch - m], radius=r * 0.06, fill=CARD_BACK_LIT + (255,),
+                            outline=GOLD + (200,), width=max(1, lw // 2))
+        mx, my, s = x0 + cw / 2, y0 + ch * 0.22, r * 0.17
+        d.polygon([(mx, my - s * 1.4), (mx + s, my), (mx, my + s * 1.4), (mx - s, my)], fill=GOLD + (255,))
+        layer = layer.rotate(angle, resample=Image.BICUBIC, center=pivot)
+        canvas.alpha_composite(layer.filter(ImageFilter.GaussianBlur(r * 0.08)))
+        canvas.alpha_composite(layer)
+
+
+def rose(canvas, x, y, s, light, dark):
+    """A rose seen from above: rings of round petals turning inwards, a dark edge on each, a tight swirl at the centre."""
+    layer = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    lw = max(1, int(s * 0.05))
+    for ring, (count, dist, pr, turn) in enumerate([(6, 0.62, 0.48, 0.0), (5, 0.38, 0.4, 0.5), (4, 0.18, 0.32, 0.2)]):
+        for i in range(count):
+            a = (i + turn) * 2 * math.pi / count + ring * 0.4
+            px, py = x + math.cos(a) * s * dist, y + math.sin(a) * s * dist
+            d.ellipse([px - s * pr, py - s * pr, px + s * pr, py + s * pr], fill=light + (255,), outline=dark + (255,), width=lw)
+    d.arc([x - s * 0.22, y - s * 0.22, x + s * 0.22, y + s * 0.22], 30, 300, fill=dark + (255,), width=lw * 2)
+    d.arc([x - s * 0.1, y - s * 0.1, x + s * 0.1, y + s * 0.1], 200, 470, fill=dark + (255,), width=lw * 2)
+    canvas.alpha_composite(layer)
+
+
+def leaf(d, x, y, s, angle):
+    """A pointed leaf from (x, y) along angle, with its midrib."""
+    ca, sa = math.cos(angle), math.sin(angle)
+    def at(u, v):
+        return (x + ca * u - sa * v, y + sa * u + ca * v)
+    pts = [at(s * t, s * 0.32 * math.sin(math.pi * t)) for t in [i / 12 for i in range(13)]]
+    pts += [at(s * t, -s * 0.32 * math.sin(math.pi * t)) for t in [i / 12 for i in range(12, -1, -1)]]
+    d.polygon(pts, fill=LEAF + (255,))
+    d.line([at(0, 0), at(s * 0.9, 0)], fill=LEAF_DARK + (255,), width=max(1, int(s * 0.06)))
+
+
+def crossed_roses(canvas, cx, cy, r):
+    """A red rose and a white rose on crossed stems, under the chin."""
+    layer = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    sw = max(2, int(r * 0.07))
+    for side in (-1, 1):
+        d.line([(cx + side * r * 0.55, cy - r * 0.05), (cx - side * r * 0.5, cy + r * 0.5)], fill=LEAF_DARK + (255,), width=sw)
+        leaf(d, cx - side * r * 0.12, cy + r * 0.26, r * 0.34, math.pi / 2 + side * 1.0)
+    canvas.alpha_composite(layer)
+    for side, light, dark in ((-1, ROSE_RED, ROSE_RED_DARK), (1, ROSE_WHITE, ROSE_WHITE_DARK)):
+        def bloom(dd, x=cx + side * r * 0.6, y=cy - r * 0.08):
+            dd.ellipse([x - r * 0.34, y - r * 0.34, x + r * 0.34, y + r * 0.34], fill=light + (255,))
+        glow_shape(canvas, bloom, r * 0.1, 0.7)
+        rose(canvas, cx + side * r * 0.6, cy - r * 0.08, r * 0.34, light, dark)
+
+
+def falling_petals(w, h, n, seed=1):
+    """Loose petals drifting across the background, red and white, dimmed."""
+    import random
+    rnd = random.Random(seed)
+    layer = Image.new('RGBA', (int(w), int(h)), (0, 0, 0, 0))
+    for _ in range(n):
+        s = h * rnd.uniform(0.018, 0.04)
+        x, y = rnd.uniform(0, w), rnd.uniform(0, h)
+        col = ROSE_RED if rnd.random() < 0.6 else ROSE_WHITE
+        petal = Image.new('RGBA', (int(s * 3), int(s * 3)), (0, 0, 0, 0))
+        ImageDraw.Draw(petal).ellipse([s * 0.5, s, s * 2.5, s * 2], fill=col + (int(rnd.uniform(70, 140)),))
+        petal = petal.rotate(rnd.uniform(0, 180), resample=Image.BICUBIC)
+        layer.alpha_composite(petal, (int(x), int(y)))
+    return layer.filter(ImageFilter.GaussianBlur(h * 0.003))
+
+
+def icon_dotr(px):
+    """The Duelists of the Roses: the clown before a fan of cards, the two roses crossed under its chin."""
+    W = px * SS
+    bg = background(W, W).convert('RGBA')
+    bg.alpha_composite(towers(W * 0.4, W, W, W * 1.02, 9))
+    bg.alpha_composite(falling_petals(W, W, 14, seed=3))
+    clown(bg, W / 2, W * 0.5, W * 0.2, cards=True)
+    bg = scanlines(bg, SS * 3)
+    mask = Image.new('L', (W, W), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, W - 1, W - 1], radius=W * 0.18, fill=255)
+    bg.putalpha(mask)
+    return bg.resize((px, px), Image.LANCZOS)
+
+
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'dotr':
-    # Yu-Gi-Oh! The Duelists of the Roses's starting logo: the team clown with the game's name. Make it the game's own (a variant like the ones above:
-    # the clown plus a few generic shapes from the game, no game art) and rerun: python make_logo.py dotr
-    big = icon(1024)
+    # Yu-Gi-Oh! The Duelists of the Roses's logo: the team clown before a fan of face-down cards, a red and a white rose
+    # crossed under its chin (generic shapes, no game art); the window's icon at the usual Windows sizes.
+    big = icon_dotr(1024)
     big.save(os.path.join(OUT, 'dotr_icon_1024.png'))
-    icon(256).save(os.path.join(OUT, 'dotr_icon_256.png'))
+    icon_dotr(256).save(os.path.join(OUT, 'dotr_icon_256.png'))
     app = os.path.join(os.path.dirname(os.path.dirname(OUT)), 'runtime', 'app')
     os.makedirs(app, exist_ok=True)
     big.save(os.path.join(app, 'duelists.ico'), sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
     wordmark(2000, 600, False, title='YU-GI-OH! THE DUELISTS OF THE ROSES', subtitle='NATIVE PC PORT  \u00b7  THE BOZOS',
-             title_size=0.26).save(os.path.join(OUT, 'dotr_banner.png'))
+             title_size=0.26, cards=True).save(os.path.join(OUT, 'dotr_banner.png'))
     print('dotr done')
     sys.exit(0)
 
