@@ -121,7 +121,8 @@ through the module loader; the game binds 0x05730601 itself.
   (`SpuWrite` 0x65b20 bytes to 0xd2800) and the BGM stream (`BGM/0002.pcm`, AutoDMA from 0x92000, 0x40000 bytes,
   loop) run, and `SpuSetKeyOnWithAttr` plays notes. The recording is silent to about 6 s, then music (spectral
   flatness 0.1..0.15, harmonic peaks, L/R correlation 0.89) with 12 clipped samples in 14 s.
-- To check: listening (pitch, stream refill, master volume), sound effects in menus, SDRDRV (movie sound).
+- Listened to (2026-12-03): the title music sounds right (pitch, tempo, volume). To check: sound effects in menus,
+  SDRDRV (movie sound).
 - `DOTR_TRACE_SPU=1` (or 2, more) prints the bound calls.
 
 ## Other subsystems (first look)
