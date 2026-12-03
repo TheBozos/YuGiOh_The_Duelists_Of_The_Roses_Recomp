@@ -189,6 +189,19 @@ rotates the ready queue. BozoEngine's native libmpeg (FFmpeg) decodes, with the 
   thread's contexts at the end (where a stall waits).
 - The ending movies (`EDMV_A5`, `EDMV_C5`) are not seen yet.
 
+## Route bot: the first duel (2026-12-04)
+
+`scripts/route_first_duel.sh` plays a pad script from boot to Simon McMooran's practice duel (the game's first duel,
+its tutorial), headless, fresh memory cards, no cheats: START skips the opening movie and opens the menu, NEW GAME, the
+story text (CROSS every 40 frames), the name entry ("A", then START: Edt), Simon's text, "Play a Practice Duel" (that
+menu enters with START), and the tutorial from about frame 7600. 9,200 frames, about 2.5 minutes; it captures six
+checkpoints (main menu, story, name entry, the practice menu, the board twice). Seen on the way, drawn right: the
+story's portraits over the clouds, Stonehenge and Simon, the name entry, the duel board (life points, the deck
+leader Dark Magician, Celtic Guardian summoned, Blue-Eyes White Dragon's model). The story's lines appear as the game
+writes them, a few characters at a time.
+
+Save states: `--save-state` with `--hidden` (the window build) writes nothing yet; each run starts from boot.
+
 ## Comparisons
 
 PCSX2 is installed on this machine and the other ports compare against it (DC, Onimusha, TMB). It opens a window:
