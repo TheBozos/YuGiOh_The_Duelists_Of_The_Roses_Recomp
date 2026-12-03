@@ -1,0 +1,128 @@
+# YuGiOh_The_Duelists_Of_The_Roses_Recomp: notes
+
+How the port of *Yu-Gi-Oh! The Duelists of the Roses* (NTSC-U, `SLUS-20515`) is made, stage by stage, and what each
+stage found. Written as the work goes, so a session can pick up cold. Addresses are EE virtual addresses in
+`SLUS_205.15` unless said otherwise; file offsets are said as such.
+
+Engine: BozoEngine **0.7.16** (release pin in `cmake/bozo_engine.json`, fetched by `cmake/bozo_engine_fetch.cmake`).
+
+## The disc (checked 2026-12-03)
+
+- `SYSTEM.CNF`: `BOOT2 = cdrom0:\SLUS_205.15;1`, `VER = 1.00`, `VMODE = NTSC`. Executable 2,223,064 bytes, SHA-1
+  `bee9fc13d12ab2818822d905d820320fc6427f23` (checked by `scripts/extract_iso.sh`, fatal on mismatch).
+- SDK libraries 2.4 era: `PsIIlibkernl2430`, `graph 2400`, `dma 2400`, `ipu 2400`, `sdr 2400`, `cdvd 2420`,
+  `pad 2410`, `mc 2430` (version strings at 0x28c240..0x28f780).
+- `DATA/*.MRG` (Konami archives), `MOVIE/*.PSS`, `SOUND/BGM/00..04/*.PCM` + `PCMLIST.BIN`, `SOUND/MONSTER/SEGRP.MRG`,
+  `SOUND/CARD/SECTL.MRG`, `CARD00.GRP`, `SOUND/SYSTEM/SYSTEM0.GRP`, `IOP/`.
+- The executable names every file it opens by full path (`\DATA\CMODULE.MRG;1` ... at 0x2cfd3d..0x2d05ea): the 76 BGM
+  streams by name (from 0x2cff71), the four movies, the IOP modules.
+
+### IOP modules (SHA-1)
+
+| File | SHA-1 | Notes |
+|---|---|---|
+| `IOPRP.IMG` | `11a681fa78279e0e810972eee207796c92fbc8c6` | stock SDK kernel replacement |
+| `KCEJEAST.IRX` | `8aa15149bdc85105cd347202cf55cb6d76a9dc8b` | Konami's sound driver, see below |
+| `LIBSD.IRX` | `7217b6c78b233d9ad72dbd379f148ad334311b8a` | |
+| `SDRDRV.IRX` | `bc24ffa9d7cb1024b3861e4d78879f026fd42d26` | libsdr server (EE `sceSdRemoteInit`): probably the movie player's sound |
+| `MCMAN.IRX` / `MCSERV.IRX` | `8ed56c80d17cd32d56eb048968562dec68bba44d` / `841e9481a215f08075e16b72e4792508bc663dd4` | answered natively by the engine's libmc |
+| `PADMAN.IRX` / `SIO2MAN.IRX` | `96923310982155c59888a505120b04ee911634cf` / `08adcb44bda55f861183ddd132a2054ad936b34f` | answered natively by libpad |
+
+Load list in the executable (from 0x2d05ea): `sio2man`, `padman`, `mcman`, `mcserv`, `libsd`, `sdrdrv`, `kcejeast`,
+from `cdrom0:\IOP\` after rebooting the IOP with `cdrom0:\IOP\IOPRP.IMG;1`.
+
+## The executable and its overlays
+
+- 835 program headers, all `PT_LOAD`; 841 sections without names (only `.shstrtab`), symbol table empty (stripped).
+- Segment 0: 0x100000, filesz 0x20ff00, memsz 0x251300 (the main program). Entry 0x100008.
+- Segments 1..833: vaddr **0x1e00000**, filesz 0, memsz 0x100..0x7f80 (sum 0xbde580). Segment 834: 0x1fe0000, RW,
+  size 0.
+- **Segment *i* (1..833) is overlay number *i***, whose bytes are in the `*MODULE.MRG` archives (below). For 732 of the
+  762 overlays on the disc the ELF's memsz equals the overlay header's end - 0x1e00000; 30 differ by 0x80 (295, 683,
+  684, 704, 705, ...): the disc's overlay files are not exactly what the ELF's link map says. Recompile **from the
+  disc's overlay bytes**, not from the ELF's sizes.
+
+### `CMODULE.MRG`, `BMODULE.MRG`, `MMODULE.MRG`: the code overlays (`MWo3`)
+
+Each archive is a run of overlay images, each starting on a 0x800 boundary with a 0x80-byte header, code right after:
+
+| Offset | Field |
+|---|---|
+| 0x00 | magic `MWo3` |
+| 0x04 | overlay number (= ELF segment index) |
+| 0x08 | load address (always 0x1e00000) |
+| 0x0c | size |
+| 0x10 | 0 / 0x80 / 0x100 (unknown: alignment pad or bss?) |
+| 0x18, 0x1c | end address (load + memsz), twice |
+| 0x20 | file name, e.g. `c006.bin` |
+
+- `CMODULE.MRG` (32,768,000 bytes): 78 overlays, numbers 1..78, `c000.bin`..`c625.bin`; slots vary (0x8000..0x48000).
+- `BMODULE.MRG` (22,380,544): 683 overlays, numbers 79..832, `b000.bin`..`b853.bin`, 0x8000 slots.
+- `MMODULE.MRG` (22,380,544, the same size as BMODULE): 1 overlay, number 833, `m000.bin` (0x2c0 bytes); every other
+  sector is filler (a `0x30` byte, then zeros).
+- 762 overlays on the disc; 71 of the ELF's 833 numbers have none (150, 394, 699, 754..~832).
+- Reading (to confirm): the file numbers 000..853 match the game's card numbers (854 cards). `b*.bin` would be per-card
+  code (battle / effects), `c*.bin` per-card code of another kind (78 cards), `m000.bin` one module. Every overlay
+  loads at 0x1e00000, so one is resident at a time (per kind? to check: C and B cannot both be at 0x1e00000).
+- For the recompiler: 762 small code images at one address. Plan: compile each overlay as its own image with
+  `--symbol-prefix` and register it with `FunctionTable::addModule` (resident identity guards the shared address);
+  the loader's read from `*MODULE.MRG` tells which one is resident. To find: the loader (references to 0x2cfe80
+  `\DATA\CMODULE.MRG;1`), and how the main program calls into an overlay (a fixed entry at 0x1e00080? a table?).
+
+## KCEJEAST.IRX: Konami's sound driver
+
+"Remote SD Driver version 1.5.0327 (C)KCE Japan EAST". 433,459 bytes, **not stripped**: `.symtab` (263 named
+functions and objects) and `.mdebug` (ECOFF debug info, 0x4bda8 bytes: types and source file names). `.text` 0x130c0,
+`.bss` 0x2e134.
+
+- Imports: `sysmem` 4, 5; `intrman` 4, 5, 6, 8, 9 (`RegisterIntrHandler`, `ReleaseIntrHandler`, `EnableIntr`,
+  `CpuDisableIntr`, `CpuEnableIntr`); `loadcore` 5; `sifcmd` 17, 19, 22 (its own RPC server); `stdio` 4; `thbase` 4, 6,
+  20; `vblank` 8 (`RegisterVblankHandler`). **No libsd import**: it statically links Sony's **libspu2** ("PsIIlibspu2
+  1600": `SpuInit`, `SpuSetVoiceAttr`, `SpuSetKey`, `SpuWrite`, `SpuAutoDMAWrite`, `SpuSetReverb*`, `_spu_t`,
+  `_spu_FiDMA`, `_spu_FiAutoDMA` ...), which programs the SPU2 and DMA registers itself.
+- Its own code: an SMF (MIDI) sequencer (`MidiSmfMain`, `SD_Smf*`), VAB/VAG banks (`SD_vRegistProgramBank`,
+  `SD_vTransferBankBody`), sound effects by group (`SD_lStopSEByGroupAndPlay`), "EVS" sequences, AutoDMA volume and
+  fades (`SD_vSetAutoDMAVolume`, `SD_vFadeInAutoDMA`: the BGM stream), the RPC command handler
+  `SD_pvRemoteCommandProc` and loop `iSpuRpcMainLoopProc`, and a vblank tick `SD_iCalledByEveryVSyncToDriveSoundProgram`.
+- Hardware it touches (from `lui 0xbf80/0xbf90` + offsets, an approximate scan):
+  - SPU2 core 0 and core 1: KON/KOFF/PMON/NON/VMIX/ENDX (0x188..0x19a, 0x588..0x59a), transfer address and data
+    (0x1a8..0x1ac), **ADMA** (0x1b0), reverb work area (0x33c..0x344, 0x73c..0x744), master/effect/input volumes
+    (0x760..0x76e, 0x788..0x796), SPDIF/output config (0x7c0..0x7ca), per-voice registers through computed addresses.
+  - DMA channel 4 (SPU2 core 0: 0xbf8010c0 MADR, 0x10c4 BCR, 0x10c8 CHCR), DPCR 0xbf8010f0, DPCR2 0xbf801570; channel 7
+    (core 1) through computed bases; SSBUS/SPU2 delay config 0xbf801014, 0xbf801404..0x1414.
+  - SPU2/DMA interrupts through `RegisterIntrHandler`.
+
+**What it needs from the engine.** The native IRX path has no device registers by design, and its sound API is libsd.
+Translated as-is this module would fault in `SpuInit`. Options:
+1. Translate it with `tools/native_irx` and replace its **libspu2 layer** (about 50 functions, all named) with native
+   bindings (`CompiledLibraries::bindNative`) onto the engine's native libsd and mixer: voices, key on/off, ADSR,
+   pitch, volumes, reverb, SPU RAM transfers, AutoDMA (the BGM stream). Konami's sequencer and SE logic stay compiled.
+   Needs from the engine: a public way for a binding to drive native libsd voices and AutoDMA, `vblank` 8
+   (`RegisterVblankHandler`, not in the documented subset), `intrman` 4/5/6 (handlers: answered as completions of
+   native transfers), `thbase` 20.
+2. A native model of the driver's whole RPC protocol (as the engine did for 989SND). More work, no compiled code.
+Option 1 first. To do: the RPC server id and command list (`SD_pvRemoteCommandProc`), the EE-side client.
+
+## Other subsystems (first look)
+
+- **Streaming**: `sceCdStRead`/`Pause`/`Resume`/`Stat` debug strings at 0x2bcdc0..; no CDVDSTM/STREAM module on the
+  disc, so the game uses libcdvd's stream API over IOPRP's CDVDFSV/CDVDMAN. The engine registers `sceCdSt*`.
+- **Movies**: the SDK's mpeg sample player (`run [options] pss_file`, `sceMpegGetPicture() decode error`, "type(0:PCM
+  big, 1:PCM little, 2:ADPCM)"); its sound probably goes through libsdr/SDRDRV. Check against the engine's
+  `docs/specs/libraries.md` 9.8. `DUMMY.PSS` (10 MB) is in the file list beside the others: purpose unknown yet.
+- **Memory card icon**: `icon00.ico`, `icon01.ico`, `icon02.ico`, `/icon.sys` (0x30f300..): the game writes the icons
+  itself, probably from `DATA/ICON.MRG` (176,128 bytes).
+
+## Comparisons
+
+PCSX2 is installed on this machine and the other ports compare against it (DC, Onimusha, TMB). It opens a window:
+announce it first, keep it short.
+
+## Stages
+
+1. Extract the disc (`scripts/extract_iso.sh`), check the executable. Done read-only; SHA-1 verified.
+2. Code images: main ELF, 762 overlays, KCEJEAST.IRX. Mapped above; the overlay loader and call convention to find.
+3. Symbol map (`scripts/symbols.sh <reference.elf>...`).
+4. Recompile with bozo-recomp: main program, then the overlays as separate images.
+5. Runtime: boot to a stable idle, then graphics, sound (KCEJEAST), movies, input, memory cards.
+6. Headless route bot (first duel, with cheats to get through), player zip, launcher.
