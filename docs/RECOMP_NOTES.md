@@ -101,7 +101,28 @@ Translated as-is this module would fault in `SpuInit`. Options:
    (`RegisterVblankHandler`, not in the documented subset), `intrman` 4/5/6 (handlers: answered as completions of
    native transfers), `thbase` 20.
 2. A native model of the driver's whole RPC protocol (as the engine did for 989SND). More work, no compiled code.
-Option 1 first. To do: the RPC server id and command list (`SD_pvRemoteCommandProc`), the EE-side client.
+
+**Done (2026-12-03): option 1.** `tools/dotr_bozo_audio.py` relocates LIBSD.IRX (0x45a00) and KCEJEAST.IRX (0x4a500)
+and translates both with the engine's `tools/native_irx` (build directory only). The native library heap starts at
+0x92000, past the images. `runtime/dotr_audio.cpp` binds 31 libspu2 entries (addresses from KCEJEAST's symbol table)
+to calls into LIBSD's exports, which the engine routes to its native libsd. The port starts only LIBSD and KCEJEAST
+through the module loader; the game binds 0x05730601 itself.
+- libspu2 maps onto libsd: entries are core | voice << 1 | param << 8; `SpuSetVoiceAttr` packs AR/DR/SR/RR/SL and
+  the modes into ADSR1/2 as libspu2 does; volume modes 1..7 become 0x8000 + (mode - 1) * 0x1000 with the rate.
+  `SpuWrite` is `sceSdVoiceTrans` on channel 1, `SpuAutoDMAWrite` (the BGM stream, always core 0) is
+  `sceSdBlockTrans` on channel 0 (loop mode), and `SpuSetReverbModeParam` is `sceSdSetEffectAttr`.
+- The disc's LIBSD has no export past ordinal 30 (no `sceSdSetEffectMode`): the binding throws if an ordinal is
+  missing rather than calling 0.
+- `SpuGetCore` has no caller, so it is not compiled and cannot be bound.
+- **Vblank tick**: `SD_vSEInitialize` calls `RegisterVblankHandler(1, 0x30, ...)` (end of the vblank). Native frames
+  have only the start phase, so the generator translates a copy of KCEJEAST with that argument made 0
+  (`addiu a0, zero, 1` -> `0`, matched exactly once). The tick still runs once a frame.
+- **Result** (headless, START at frame 600, `--wav`): "Remote SD Driver version 1.5.0327" starts, the bank upload
+  (`SpuWrite` 0x65b20 bytes to 0xd2800) and the BGM stream (`BGM/0002.pcm`, AutoDMA from 0x92000, 0x40000 bytes,
+  loop) run, and `SpuSetKeyOnWithAttr` plays notes. The recording is silent to about 6 s, then music (spectral
+  flatness 0.1..0.15, harmonic peaks, L/R correlation 0.89) with 12 clipped samples in 14 s.
+- To check: listening (pitch, stream refill, master volume), sound effects in menus, SDRDRV (movie sound).
+- `DOTR_TRACE_SPU=1` (or 2, more) prints the bound calls.
 
 ## Other subsystems (first look)
 
@@ -121,7 +142,7 @@ Option 1 first. To do: the RPC server id and command list (`SD_pvRemoteCommandPr
 - **Own stack**: main moves `sp` to 0x912000 (its arena starts there, 0x11e800 bytes). The main thread's stack is set
   to 0x902000..0x912000 each frame (`runtime/dotr_main.cpp`), or native handlers find no owned frame.
 - **SDRDRV** (0x80000701): the movie player calls `sceSdRemoteInit` and waits for the bind; a silent server answers
-  (`runtime/dotr_sound.cpp`), like KCEJEAST's 0x05730601.
+  (`runtime/dotr_sound.cpp`). KCEJEAST's 0x05730601 is the compiled module (see above).
 - **Movies**: the opening movie (player 0x242470, the SDK's ezmpeg sample, called from 0x1a83e0) is skipped for now
   (the override returns 0); IPU decoding comes later.
 - **Drawing**: the game kicks VIF1 itself (0x209bac..0x209be4: QWC 0, TADR = the list, CHCR 0x145: chain, TTE, STR)

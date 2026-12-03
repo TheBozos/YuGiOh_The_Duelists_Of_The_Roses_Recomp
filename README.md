@@ -31,7 +31,8 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Whole program recompiled by bozo-recomp (main program and the code overlays) | ✅ |
 | Library symbol map for the executable | ✅ |
 | Port build (`dotr-headless`, `duelists`) linked against BozoEngine | ✅ |
-| Boot, memory-card check, logos (opening movie skipped, no sound yet) | 🟡 |
+| Boot, memory-card check, logos (opening movie skipped) | 🟡 |
+| Sound: Konami's driver compiled, libspu2 on native libsd; title music plays (not yet checked by ear, no sound effects checked) | 🟡 |
 | Title screen and main menu (VU1 meshes, text) | 🟡 |
 | Gameplay | ⏳ |
 | Save states, memory-card saves | ⏳ |

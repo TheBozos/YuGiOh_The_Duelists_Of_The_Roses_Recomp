@@ -121,13 +121,28 @@ target_link_libraries(dotr_overlays PUBLIC bozo_runtime_headers)
 target_include_directories(dotr_overlays PRIVATE ${dotr_overlay_gen}/gen ${CMAKE_SOURCE_DIR}/runtime)
 target_compile_options(dotr_overlays PRIVATE -O1 -w -ffp-contract=off)
 
-set(dotr_runtime_sources ${dotr_port_sources})
+# The IOP sound modules (LIBSD.IRX, Konami's KCEJEAST.IRX), statically compiled from the player's disc by BozoEngine's
+# offline IRX tools (tools/dotr_bozo_audio.py; runtime/dotr_audio.cpp runs them). Derived from the disc: build tree only.
+set(dotr_audio_gen ${CMAKE_BINARY_DIR}/dotr_audio_gen)
+set(dotr_audio_code ${dotr_audio_gen}/libsd_iop.cpp ${dotr_audio_gen}/kcejeast_iop.cpp)
+add_custom_command(OUTPUT ${dotr_audio_gen}/dotr_audio_modules.h ${dotr_audio_code}
+  COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/dotr_bozo_audio.py ${DOTR_GAME_DIR} ${dotr_audio_gen} ${BOZO_ENGINE_DIR}
+  DEPENDS ${DOTR_GAME_DIR}/IOP/LIBSD.IRX ${DOTR_GAME_DIR}/IOP/KCEJEAST.IRX ${CMAKE_SOURCE_DIR}/tools/dotr_bozo_audio.py
+  COMMENT "Compiling the IOP sound modules"
+  VERBATIM)
+add_custom_target(dotr_native_audio DEPENDS ${dotr_audio_gen}/dotr_audio_modules.h)
+add_library(dotr_audio_code OBJECT ${dotr_audio_code})
+target_link_libraries(dotr_audio_code PRIVATE bozo_runtime_headers)
+target_compile_options(dotr_audio_code PRIVATE -O1 -w)
+
+set(dotr_runtime_sources ${dotr_port_sources} $<TARGET_OBJECTS:dotr_audio_code>)
 list(FILTER dotr_runtime_sources EXCLUDE REGEX "dotr_main\\.cpp$")
 set(dotr_defs DOTR_DEFAULT_ELF="${dotr_image}" DOTR_DEFAULT_ISO="${DOTR_ISO}" DOTR_SYMBOL_MAP="${dotr_symbols}")
 
 add_executable(dotr-headless runtime/dotr_main.cpp ${dotr_runtime_sources})
 target_link_libraries(dotr-headless PRIVATE dotr_game dotr_overlays bozo_host)
-target_include_directories(dotr-headless PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+target_include_directories(dotr-headless PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${dotr_audio_gen})
+add_dependencies(dotr-headless dotr_native_audio)
 target_compile_definitions(dotr-headless PRIVATE ${dotr_defs})
 if(MINGW)
   target_link_options(dotr-headless PRIVATE -static)
@@ -137,7 +152,8 @@ endif()
 if(DOTR_WINDOW)
   add_executable(duelists runtime/dotr_main.cpp ${dotr_runtime_sources})
   target_link_libraries(duelists PRIVATE dotr_game dotr_overlays bozo_host bozo_app)
-  target_include_directories(duelists PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+  target_include_directories(duelists PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${dotr_audio_gen})
+  add_dependencies(duelists dotr_native_audio)
   target_compile_definitions(duelists PRIVATE DOTR_WITH_WINDOW ${dotr_defs})
   if(WIN32)
     enable_language(RC)

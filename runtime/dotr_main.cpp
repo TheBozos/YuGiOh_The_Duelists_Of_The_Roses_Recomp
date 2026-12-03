@@ -136,6 +136,7 @@ int main(int argc, char **argv)
             main->stack = kGameStackBottom;
             main->stackSize = kGameStackTop - kGameStackBottom;
         }
+        dotr::audioFrame();
         if (threadsAt && f == threadsAt)
             for (const auto &[id, t] : d.kernel().threads())
                 std::printf("[dotr:threads] %d state=%u wait=%u object=%u entry=%x pc=%x %s\n", id, unsigned(t->state),

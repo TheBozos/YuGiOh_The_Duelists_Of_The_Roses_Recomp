@@ -13,4 +13,6 @@ namespace dotr
     void installOverlays(Runtime &rt);
     // Konami's sound driver's RPC server, native and silent for now (runtime/dotr_sound.cpp).
     void installSound(bozo::libs::Libraries &libraries);
+    void installAudio(bozo::libs::Libraries &libraries); // runtime/dotr_audio.cpp: the compiled sound driver
+    void audioFrame();                                    // a game frame ended (the driver's vblank handler)
 } // namespace dotr

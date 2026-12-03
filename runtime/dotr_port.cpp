@@ -71,5 +71,6 @@ namespace dotr
         registry.registerFunction(0x242470, skipMovie); // the movie player
         registry.registerFunction(0x184ff8, setDefClear); // sceGsSetDefClear: the packet's size returned
         installSound(libraries);
+        installAudio(libraries);
     }
 } // namespace dotr
