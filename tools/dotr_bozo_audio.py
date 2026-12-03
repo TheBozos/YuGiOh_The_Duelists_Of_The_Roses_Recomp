@@ -1,10 +1,11 @@
 """Build the game's IOP sound modules as native C++ with BozoEngine's offline IRX tools (BozoEngine docs/native-irx.md).
 
-The game loads Sony's LIBSD.IRX and Konami's sound driver KCEJEAST.IRX ("Remote SD Driver 1.5.0327"), whose RPC server
-0x05730601 it binds. KCEJEAST does not import libsd: it links Sony's libspu2, which programs the SPU2 itself. Both are
-relocated at fixed bases and translated to C++ (strict mode); runtime/dotr_audio.cpp binds libspu2's entries to native
-code over LIBSD's exports (native libsd: BozoEngine's mixer). The header gives the images, LIBSD's export addresses by
-ordinal and the libspu2 entry addresses (KCEJEAST is not stripped: its symbol table names them).
+The game loads Sony's LIBSD.IRX, Konami's sound driver KCEJEAST.IRX ("Remote SD Driver 1.5.0327"), whose RPC server
+0x05730601 it binds, and Sony's SDRDRV.IRX (libsdr's server 0x80000701, the movie player's sound, over libsd's imports).
+KCEJEAST does not import libsd: it links Sony's libspu2, which programs the SPU2 itself. The three are relocated at
+fixed bases and translated to C++ (strict mode); runtime/dotr_audio.cpp binds libspu2's entries to native code over
+LIBSD's exports (native libsd: BozoEngine's mixer). The header gives the images, LIBSD's export addresses by ordinal and
+the libspu2 entry addresses (KCEJEAST is not stripped: its symbol table names them).
 
 Output is derived from the player's disc: build directory only, never committed.
 
@@ -15,7 +16,7 @@ import struct
 import subprocess
 import sys
 
-MODULES = ['LIBSD', 'KCEJEAST']
+MODULES = ['LIBSD', 'KCEJEAST', 'SDRDRV']
 FIRST_BASE = 0x45A00
 # The native library heap starts after the last image (runtime/dotr_audio.cpp).
 HEAP_START = 0x92000

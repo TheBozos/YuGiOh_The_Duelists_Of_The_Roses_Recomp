@@ -37,15 +37,14 @@ namespace dotr
             bozo::port::callLibrary(rt, ctx, 0x184ff8);
             ctx->r[2].ud[0] = 6;
         }
-        // The movie player (0x242470: Sony's ezmpeg sample as a function, (file, ?, ?), called by the game's movie
-        // wrapper 0x1a83e0 for OPMV_US.PSS, EDMV_A5.PSS, EDMV_C5.PSS) returns at once, as a movie skipped. Temporary,
-        // a cheat to reach the menu: the movies need the IPU decode and the display handler that frees the decoder's
-        // output buffers (videoDecEndPut waits on 0x245890(0x350600)), the movie stage of docs/RECOMP_NOTES.md.
+        // The movie player (0x242470: Sony's sample player as a function, called by the game's movie wrapper 0x1a83e0
+        // for OPMV_US.PSS, EDMV_A5.PSS, EDMV_C5.PSS) plays each movie (runtime/dotr_movie.cpp). DOTR_SKIP_MOVIES=1
+        // makes it return at once, as a movie skipped.
         void skipMovie(uint8_t *, R5900Context *ctx, Runtime *)
         {
             static bool told = false;
             if (!told)
-                std::printf("[dotr] movies skipped (the movie path is not native yet)\n");
+                std::printf("[dotr] movies skipped (DOTR_SKIP_MOVIES)\n");
             told = true;
             returnValue(ctx, 0);
         }
@@ -68,9 +67,10 @@ namespace dotr
         registry.registerFunction(0x186fc8, noDevice); // sceDevVif0Reset
         registry.registerFunction(0x1885c8, noDevice); // sceVpu0Reset
         registry.registerFunction(0x186bd0, noDevice); // sceDevVu0Reset (VU0 FBRST bit 1)
-        registry.registerFunction(0x242470, skipMovie); // the movie player
+        if (const char *e = std::getenv("DOTR_SKIP_MOVIES"); e && *e == '1')
+            registry.registerFunction(0x242470, skipMovie); // the movie player
+        installMovie(registry);
         registry.registerFunction(0x184ff8, setDefClear); // sceGsSetDefClear: the packet's size returned
-        installSound(libraries);
         installAudio(libraries);
     }
 } // namespace dotr

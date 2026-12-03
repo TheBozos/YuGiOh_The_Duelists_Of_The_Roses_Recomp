@@ -11,8 +11,8 @@ namespace dotr
     void install(Runtime &rt, bozo::port::Registry &registry, bozo::libs::Libraries &libraries);
     // The code overlays (DATA/*MODULE.MRG) as modules of the function table.
     void installOverlays(Runtime &rt);
-    // Konami's sound driver's RPC server, native and silent for now (runtime/dotr_sound.cpp).
-    void installSound(bozo::libs::Libraries &libraries);
+    // The movie player's pictures (runtime/dotr_movie.cpp): libmpeg's pictures shown at the player's sceGsSwapDBuff.
+    void installMovie(bozo::port::Registry &registry);
     void installAudio(bozo::libs::Libraries &libraries); // runtime/dotr_audio.cpp: the compiled sound driver
     void audioFrame();                                    // a game frame ended (the driver's vblank handler)
 } // namespace dotr

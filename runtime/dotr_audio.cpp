@@ -516,9 +516,8 @@ namespace dotr
         {
             const std::string name = moduleName(path);
             int32_t id = 1;
-            // Answered at their EE APIs by BozoEngine's native pad and memory-card libraries. SDRDRV (libsdr for the
-            // movie player) is the silent native server of runtime/dotr_sound.cpp for now.
-            if (name == "LIBSD.IRX" || name == "KCEJEAST.IRX")
+            // The others are answered at their EE APIs by BozoEngine's native pad and memory-card libraries.
+            if (name == "LIBSD.IRX" || name == "KCEJEAST.IRX" || name == "SDRDRV.IRX")
                 id = sound->startImage(name + ";1", args);
             std::printf("[dotr:iop] %s: %d\n", name.c_str(), id);
             return id;

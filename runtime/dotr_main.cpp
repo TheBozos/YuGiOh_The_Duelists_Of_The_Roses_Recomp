@@ -110,6 +110,10 @@ int main(int argc, char **argv)
     options.gameTag = "SLUS-20515"; // a save state loads only into this game
     bozo::host::FreeHost host(options);
     bozo::ee::Dispatcher d(host);
+    // libmpeg: the SDK's own layout. The movie player is Sony's sample, as Steambot Chronicles' and Shinobido's: each
+    // stream packet's callback runs inside the demux, on the calling thread, and its Nodata callback is the SDK's.
+    host.libraries().mpegOptions = {.referenceLayout = false, .paced = false, .sdkNodata = true, .picturesAhead = 32,
+                                    .sdkDemux = true, .callbacksOnCaller = true};
     d.setFunctions(dotr_function_table, dotr_function_count, dotr_resume_table, dotr_resume_count);
     dotr::installOverlays(d.runtime());
     bozo::port::Registry registry;
@@ -215,6 +219,16 @@ int main(int argc, char **argv)
             }
         std::printf("[dotr] frames=%llu end=%s\n", (unsigned long long)frames, host.endReason().c_str());
         const auto &stats = host.stats();
+        // DOTR_THREADS_END=1: every thread at the end, each of its contexts (pc, ra, sp): where a deadlock waits.
+        if (std::getenv("DOTR_THREADS_END"))
+            for (const auto &[id, t] : d.kernel().threads())
+            {
+                std::printf("[dotr:threads] %d state=%u wait=%u object=%u entry=%x\n", id, unsigned(t->state), t->waitReason,
+                            t->waitObject, t->entry);
+                for (const auto &f : t->frames)
+                    std::printf("[dotr:threads]   pc=%x ra=%x sp=%x (%s)\n", f->ctx.pc, f->ctx.r[31].uw[0],
+                                f->ctx.r[29].uw[0], host.functionAt(f->ctx.pc).c_str());
+            }
         std::printf("[dotr] compatibility: %llu register accesses, %llu unknown; %llu native VU0 calls\n",
                     (unsigned long long)stats.ioAccesses, (unsigned long long)stats.ioUnknown,
                     (unsigned long long)stats.vu0Calls);

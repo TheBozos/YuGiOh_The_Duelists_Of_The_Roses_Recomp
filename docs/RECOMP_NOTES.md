@@ -121,8 +121,7 @@ through the module loader; the game binds 0x05730601 itself.
   (`SpuWrite` 0x65b20 bytes to 0xd2800) and the BGM stream (`BGM/0002.pcm`, AutoDMA from 0x92000, 0x40000 bytes,
   loop) run, and `SpuSetKeyOnWithAttr` plays notes. The recording is silent to about 6 s, then music (spectral
   flatness 0.1..0.15, harmonic peaks, L/R correlation 0.89) with 12 clipped samples in 14 s.
-- Listened to (2026-12-03): the title music sounds right (pitch, tempo, volume). To check: sound effects in menus,
-  SDRDRV (movie sound).
+- Listened to (2026-12-03): the title music sounds right (pitch, tempo, volume). To check: sound effects in menus.
 - `DOTR_TRACE_SPU=1` (or 2, more) prints the bound calls.
 
 ## Other subsystems (first look)
@@ -142,10 +141,9 @@ through the module loader; the game binds 0x05730601 itself.
   frame 1: `free` is in `recomp/dotr_guest_names.txt` with `malloc`, `_malloc_r`, `_calloc_r` and `_free_r`.
 - **Own stack**: main moves `sp` to 0x912000 (its arena starts there, 0x11e800 bytes). The main thread's stack is set
   to 0x902000..0x912000 each frame (`runtime/dotr_main.cpp`), or native handlers find no owned frame.
-- **SDRDRV** (0x80000701): the movie player calls `sceSdRemoteInit` and waits for the bind; a silent server answers
-  (`runtime/dotr_sound.cpp`). KCEJEAST's 0x05730601 is the compiled module (see above).
-- **Movies**: the opening movie (player 0x242470, the SDK's ezmpeg sample, called from 0x1a83e0) is skipped for now
-  (the override returns 0); IPU decoding comes later.
+- **SDRDRV** (0x80000701): the movie player calls `sceSdRemoteInit` and waits for the bind. SDRDRV is compiled with
+  LIBSD and KCEJEAST (`tools/dotr_bozo_audio.py`); its libsd imports are the engine's native libsd.
+- **Movies**: see "Movies (2026-12-04)" below.
 - **Drawing**: the game kicks VIF1 itself (0x209bac..0x209be4: QWC 0, TADR = the list, CHCR 0x145: chain, TTE, STR)
   every other `sceGsSyncV`. Lists are double-buffered at 0x780000 and 0x600000, ended by tag 0x70000000 (written at
   0x209a08). The port sees the CHCR store (`port::setStorePatch`) and reads the chain at the next `sceGsSyncV`.
@@ -165,6 +163,31 @@ through the module loader; the game binds 0x05730601 itself.
   translated by `tools/dotr_vu1_gen.py`. Pair 0 is a dispatcher (`ILW.x vi1, 0(vi0)`, `JR vi1`); the boot MSCAL 0x40
   stores 48 into mem[0].x. Entries: every upload's first pair plus 0x40, 0x2090, 0x3088. E-bit delay slots may hold
   `B target` (MSCNT resumes at the target). FSAND is used.
+
+## Movies (2026-12-04)
+
+The player (0x242470, called by the game's wrapper 0x1a83e0 for `OPMV_US.PSS`, `EDMV_A5.PSS`, `EDMV_C5.PSS`) is Sony's
+sample, as in Steambot Chronicles and Shinobido: the main loop reads (`sceCdStRead`), demuxes (`sceMpegDemuxPssRing`)
+and sends the PCM to the IOP, a thread (0x2452e0) decodes with `sceMpegGetPicture`, and an idle thread (0x242cd0)
+rotates the ready queue. BozoEngine's native libmpeg (FFmpeg) decodes, with the SDK's layout and callbacks
+(`runtime/dotr_main.cpp`: `sdkDemux`, `sdkNodata`, `callbacksOnCaller`, `picturesAhead` 32).
+
+- **Pictures**: the player's vblank handler (0x242190..0x242394) shows each picture over two fields: on an even field
+  (GS CSR FIELD) a buffer in state 2 is flipped with the game's compiled `sceGsSwapDBuff`, then `sceGsSyncPath` and
+  the first field's GIF DMA, state 1; on the odd field the same, state 0, and the buffer is given back. The player's
+  loop never calls `sceGsSyncV`, so the port's frame never ended there: the game stalled with the decoder's two output
+  buffers full. `runtime/dotr_movie.cpp` answers the `sceGsSyncPath` after each flip (return addresses 0x242300,
+  0x242350): libmpeg's latest picture (`setMoviePictureHook`, 640 x 448) over the whole screen, and the frame ends.
+  `sceGsSwapDBuff` is compiled game code, not the engine's, so it cannot be overridden and called.
+- **Sound**: SDRDRV runs `sceSdInit` (resetting the SPU under KCEJEAST), master volumes 0x3fff, input volume 0x7fff on
+  core 0, and a looping block transfer of the 0x6000-byte IOP buffer at 0x92000. The player fills it from a 0xc000-byte
+  EE ring through `sceSdRemote` (`sceSdBlockTransStatus` 0x8100 gives the play position). `OPMV_US.PSS`'s soundtrack
+  is silent for its first 18 s (checked in the file's PCM); the recording has it from 18 s into the movie to its end.
+- **Result** (headless): the opening movie plays to its end (about 114 s, 30 pictures a second), then the title with
+  its music: KCEJEAST plays again after the player's `sceSdInit`. START during the movie skips it to the title.
+- `DOTR_TRACE_MOVIES=1` prints every 60th flip, `DOTR_SKIP_MOVIES=1` skips the movies, `DOTR_THREADS_END=1` prints each
+  thread's contexts at the end (where a stall waits).
+- The ending movies (`EDMV_A5`, `EDMV_C5`) are not seen yet.
 
 ## Comparisons
 

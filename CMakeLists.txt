@@ -121,13 +121,14 @@ target_link_libraries(dotr_overlays PUBLIC bozo_runtime_headers)
 target_include_directories(dotr_overlays PRIVATE ${dotr_overlay_gen}/gen ${CMAKE_SOURCE_DIR}/runtime)
 target_compile_options(dotr_overlays PRIVATE -O1 -w -ffp-contract=off)
 
-# The IOP sound modules (LIBSD.IRX, Konami's KCEJEAST.IRX), statically compiled from the player's disc by BozoEngine's
+# The IOP sound modules (LIBSD.IRX, Konami's KCEJEAST.IRX, SDRDRV.IRX), statically compiled from the player's disc by BozoEngine's
 # offline IRX tools (tools/dotr_bozo_audio.py; runtime/dotr_audio.cpp runs them). Derived from the disc: build tree only.
 set(dotr_audio_gen ${CMAKE_BINARY_DIR}/dotr_audio_gen)
-set(dotr_audio_code ${dotr_audio_gen}/libsd_iop.cpp ${dotr_audio_gen}/kcejeast_iop.cpp)
+set(dotr_audio_code ${dotr_audio_gen}/libsd_iop.cpp ${dotr_audio_gen}/kcejeast_iop.cpp
+    ${dotr_audio_gen}/sdrdrv_iop.cpp)
 add_custom_command(OUTPUT ${dotr_audio_gen}/dotr_audio_modules.h ${dotr_audio_code}
   COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/dotr_bozo_audio.py ${DOTR_GAME_DIR} ${dotr_audio_gen} ${BOZO_ENGINE_DIR}
-  DEPENDS ${DOTR_GAME_DIR}/IOP/LIBSD.IRX ${DOTR_GAME_DIR}/IOP/KCEJEAST.IRX ${CMAKE_SOURCE_DIR}/tools/dotr_bozo_audio.py
+  DEPENDS ${DOTR_GAME_DIR}/IOP/LIBSD.IRX ${DOTR_GAME_DIR}/IOP/KCEJEAST.IRX ${DOTR_GAME_DIR}/IOP/SDRDRV.IRX ${CMAKE_SOURCE_DIR}/tools/dotr_bozo_audio.py
   COMMENT "Compiling the IOP sound modules"
   VERBATIM)
 add_custom_target(dotr_native_audio DEPENDS ${dotr_audio_gen}/dotr_audio_modules.h)
