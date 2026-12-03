@@ -7,6 +7,7 @@
 // would (PRIM, RGBAQ, ST, UV, XYZ, TEX0, ALPHA, TEST, ...) and each primitive becomes a native renderer draw. The texture
 // uploads (IMAGE transfers) are kept by runtime/dotr_tex.cpp. sceGsSyncV (0x1854e0) publishes the frame.
 #include "dotr_gs.h"
+#include "dotr_vu1.h"
 
 #include "bozo/ee/dispatcher.h"
 #include "bozo/render/renderer.h"
@@ -16,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -28,6 +30,9 @@ namespace dotr::gs
 
         constexpr uint32_t kSceDmaSend = 0x186470; // recomp/dotr_symbols.txt
         constexpr uint32_t kSceGsSyncV = 0x1854e0;
+        constexpr uint32_t kSceGsPutDrawEnv = 0x185100;
+        constexpr uint32_t kTextPage = 0x118; // the text's buffer (FRAME FBP; TEX0 block 0x2300)
+        constexpr uint8_t kTextImage = 1;     // its renderer image
         constexpr uint32_t kVif1Channel = 0x10009000; // sceDmaGetChan(1)
         constexpr uint32_t kGifChannel = 0x1000a000;  // sceDmaGetChan(2)
 
@@ -87,6 +92,10 @@ namespace dotr::gs
             // The batch draws into the shadows' buffer (its pixels, targetW x targetH, put over the screen's space).
             bool toTarget = false;
             float targetW = 512, targetH = 256;
+            // The text buffer (FBP 0x118): drawn since its last upload (textDrawn), its size, and whether the open batch
+            // samples it.
+            bool textDrawn = false, sampleText = false;
+            float textW = 640, textH = 448;
             std::shared_ptr<const bozo::render::Texture> texture;
             std::vector<Vertex> batch;
             float clip[4] = {};
@@ -113,14 +122,13 @@ namespace dotr::gs
 
     bozo::render::Screen screen()
     {
-        // The game draws a 512 x 224 frame (set_dbuff_sub: field-height buffers, Shift_triple_buff; the scissor ends at
-        // x 511), which the display stretches to the whole screen with its lines doubled: the screen is that frame, the
-        // window draws it at its size.
+        // The game draws a 640 x 448 frame (its draw environment's scissor: x 0..639, y 0..447), at XYOFFSET_1's origin:
+        // the screen is that frame, the window draws it at its size.
         bozo::render::Screen s;
         s.originX = static_cast<float>(g_gs.xyoffset[0] & 0xffff) / 16.0f;
         s.originY = static_cast<float>((g_gs.xyoffset[0] >> 32) & 0xffff) / 16.0f;
-        s.width = 512.0f;
-        s.height = 224.0f;
+        s.width = 640.0f;
+        s.height = 448.0f;
         return s;
     }
 
@@ -204,6 +212,8 @@ namespace dotr::gs
             // in a frame: the title's logo pieces, the text): the batch so far is closed, the next draw decodes the new
             // texels.
             flush();
+            if (((gs.bitbltbuf >> 32) & 0x3fffu) == kTextPage * 32u) // texels sent into the text's buffer: a texture again
+                gs.textDrawn = false;
             dotr::tex::upload(gs.bitbltbuf, gs.trxpos, trxreg, gs.image.data(), gs.image.size());
             ++gs.uploads;
         }
@@ -258,10 +268,25 @@ namespace dotr::gs
                                     : tfx == 3 ? Material::TextureFunction::Highlight2
                                                : Material::TextureFunction::Modulate;
                 m.textureAlpha = (tex0 >> 34 & 1u) != 0;
-                gs.texture = dotr::tex::fromTex0(tex0);
-                if (!gs.texture)
+                gs.sampleText = (tex0 & 0x3fffu) == kTextPage * 32u && gs.textDrawn;
+                gs.texture = gs.sampleText ? nullptr : dotr::tex::fromTex0(tex0);
+                if (gs.sampleText)
+                {
+                    m.fromFrame = 1;
+                    m.source = kTextImage;
+                }
+                else if (!gs.texture)
                 {
                     ++gs.missingTextures;
+                    if (trace())
+                    {
+                        static std::set<uint64_t> told;
+                        if (told.insert(tex0).second)
+                            std::printf("[dotr:gs] no texture for TEX0 %016llx (TBP %#llx TBW %llu PSM %#llx %llux%llu)\n",
+                                        (unsigned long long)tex0, (unsigned long long)(tex0 & 0x3fff),
+                                        (unsigned long long)(tex0 >> 14 & 0x3f), (unsigned long long)(tex0 >> 20 & 0x3f),
+                                        1ull << (tex0 >> 26 & 15), 1ull << (tex0 >> 30 & 15));
+                    }
                     gs.skip = true; // not uploaded (a frame buffer read back, or texels sent another way): not drawn yet
                 }
                 m.nearest = ((gs.tex1[c] >> 5) & 1u) == 0;
@@ -319,12 +344,29 @@ namespace dotr::gs
             // draws leave it as an earlier clear set it.
             if ((test >> 14) & 1u)
                 m.destinationAlpha = ((test >> 15) & 1u) ? Material::DestinationAlpha::Set : Material::DestinationAlpha::Clear;
-            // Which frame buffers the game shows is not mapped yet: every draw goes to the frame (DOTR_GS_FBP=<hex> keeps
-            // only the draws into that buffer, to tell them apart).
+            // The frame buffers the game shows: FBP 0 and 0x46 (640 x 448, CT16S: sceGsSetDefDBuff's pair). The text is
+            // drawn into a CT16 buffer at FBP 0x118 (block 0x2300, 640 wide) each frame, then read as a texture by the
+            // menus' labels and the message boxes: that buffer is the renderer's auxiliary image 1 (kTextImage), its
+            // size its context's SCISSOR. DOTR_GS_FBP=<hex> keeps only the draws into that buffer, to tell them apart.
             gs.toTarget = false;
             {
                 static const long onlyFbp = [] { const char *e = std::getenv("DOTR_GS_FBP"); return e ? std::strtol(e, nullptr, 16) : -1L; }();
                 const uint32_t fbp = static_cast<uint32_t>(gs.frame[c] & 0x1ffu);
+                if (fbp == kTextPage)
+                {
+                    const uint64_t sc = gs.scissor[c];
+                    gs.toTarget = true;
+                    gs.textDrawn = true;
+                    gs.targetW = static_cast<float>(((sc >> 16) & 0x7ff) + 1);
+                    gs.targetH = static_cast<float>(((sc >> 48) & 0x7ff) + 1);
+                    gs.textW = gs.targetW;
+                    gs.textH = gs.targetH;
+                    m.target = kTextImage;
+                    m.targetWidth = static_cast<uint16_t>(gs.targetW);
+                    m.targetHeight = static_cast<uint16_t>(gs.targetH);
+                    if (gs.sampleText) // (never the image it draws into)
+                        gs.skip = true;
+                }
                 if (onlyFbp >= 0 && fbp != static_cast<uint32_t>(onlyFbp))
                     gs.skip = true;
             }
@@ -418,6 +460,11 @@ namespace dotr::gs
                 v.u = g.s / q;
                 v.v = g.t / q;
                 v.q = q;
+            }
+            if (gs.sampleText) // the text's image is its buffer's drawn rectangle, not TEX0's whole size
+            {
+                v.u *= static_cast<float>(1u << ((gs.tex0[c] >> 26) & 15u)) / gs.textW;
+                v.v *= static_cast<float>(1u << ((gs.tex0[c] >> 30) & 15u)) / gs.textH;
             }
             return v;
         }
@@ -615,8 +662,12 @@ namespace dotr::gs
             case 0x0d: kickVertex(value & 0xffff, (value >> 16) & 0xffff, static_cast<uint32_t>(value >> 32), gs.fog, true); break;
             case 0x14: gs.tex1[0] = value; break;
             case 0x15: gs.tex1[1] = value; break;
-            case 0x18: gs.xyoffset[0] = value; break;
-            case 0x19: gs.xyoffset[1] = value; break;
+            case 0x18: case 0x19:
+                if (gs.xyoffset[reg - 0x18] != value && std::getenv("DOTR_XYOFFSET_TRACE"))
+                    std::printf("[dotr:gs] XYOFFSET_%d %llu,%llu\n", reg - 0x17,
+                                (unsigned long long)(value & 0xffff) / 16, (unsigned long long)(value >> 32 & 0xffff) / 16);
+                gs.xyoffset[reg - 0x18] = value;
+                break;
             case 0x1a: gs.prmodecont = value; break;
             case 0x1b: gs.prmode = value; break;
             case 0x3b: gs.texa = value; dotr::tex::setTexa(value); break;
@@ -627,7 +678,11 @@ namespace dotr::gs
             case 0x43: gs.alpha[1] = value; break;
             case 0x47: gs.test[0] = value; break;
             case 0x48: gs.test[1] = value; break;
-            case 0x4c: gs.frame[0] = value; break;
+            case 0x4c:
+                if (gs.frame[0] != value && std::getenv("DOTR_XYOFFSET_TRACE"))
+                    std::printf("[dotr:gs] FRAME_1 %#llx\n", (unsigned long long)value);
+                gs.frame[0] = value;
+                break;
             case 0x4d: gs.frame[1] = value; break;
             case 0x4e: gs.zbuf[0] = value; break;
             case 0x4f: gs.zbuf[1] = value; break;
@@ -758,6 +813,11 @@ namespace dotr::gs
                 uint32_t t[4];
                 std::memcpy(t, qwordAt(ram, spr, at), 16);
                 const uint32_t qwc = t[0] & 0xffff, id = (t[0] >> 28) & 7, addr = t[1];
+                // DOTR_CHAIN_TAGS=1 (debugging): every tag walked.
+                static const bool tags = [] { const char *e = std::getenv("DOTR_CHAIN_TAGS"); return e && *e == '1'; }();
+                if (tags)
+                    std::printf("[dotr:tag] %08x: %08x %08x %08x %08x (id %u qwc %u depth %u)\n", at, t[0], t[1], t[2], t[3], id,
+                                qwc, depth);
                 onTag(t);
                 bool end = false;
                 switch (id)
@@ -799,44 +859,23 @@ namespace dotr::gs
             }
         }
 
-        uint64_t g_vu1Calls = 0;
-
-        // A VIF code other than DIRECT / DIRECTHL stepped over (VU1 is not run yet: its programs' packets are not drawn).
-        // Returns the index of the next code. UNPACK's size from its format, MPG's from its count.
-        size_t vifSkip(const uint32_t *w, size_t i, size_t n)
-        {
-            const uint32_t code = w[i], cmd = (code >> 24) & 0x7f, num = (code >> 16) & 0xff, imm = code & 0xffff;
-            ++i;
-            if (cmd == 0x14 || cmd == 0x15 || cmd == 0x17) // MSCAL, MSCALF, MSCNT
-                ++g_vu1Calls;
-            if (cmd == 0x20) // STMASK
-                return std::min(n, i + 1);
-            if (cmd == 0x30 || cmd == 0x31) // STROW, STCOL
-                return std::min(n, i + 4);
-            if (cmd == 0x4a) // MPG: num instruction pairs (0: 256)
-                return std::min(n, i + 2 * size_t(num ? num : 256));
-            if ((cmd & 0x60) == 0x60) // UNPACK: vl, vn give the element size
-            {
-                const uint32_t vl = cmd & 3, vn = (cmd >> 2) & 3;
-                const uint32_t cl = (w[i - 1] >> 0) & 0, count = num ? num : 256;
-                (void)cl;
-                const uint32_t bits = (32u >> vl) * (vn + 1);
-                const size_t words = (size_t(count) * bits + 31) / 32;
-                return std::min(n, i + words);
-            }
-            return i; // NOP, STCYCL, OFFSET, BASE, ITOP, STMOD, MSKPATH3, MARK, FLUSH*, MSCAL...: no data
-        }
-
         // A chain to VIF1 (TTE: each tag's upper two words are VIF codes): the codes followed, DIRECT packets drawn.
-        void vifChain(uint8_t *ram, uint8_t *spr, uint32_t tag)
+        uint64_t g_frames = 0; // the frames published
+
+        // `tte`: the tags' upper words are VIF codes (the game's own kick, CHCR 0x145). BozoEngine's sceDmaSend starts
+        // VIF1 with CHCR 0x105 (no TTE): those tags send nothing to VIF1, their upper words are not codes (read as codes,
+        // they set STCYCL 0 and the stream after went out of step: VU1 programs on garbage).
+        void vifChain(uint8_t *ram, uint8_t *spr, uint32_t tag, bool tte)
         {
             // The stream as words, each tag's two VIF words in their place (words 2 and 3 of a qword) so DIRECT's data
-            // stays qword-aligned.
+            // stays qword-aligned; without TTE, the tags' qwords left out.
             std::vector<uint32_t> w;
             walkChain(
                 ram, spr, tag,
                 [&](const uint32_t *t)
                 {
+                    if (!tte)
+                        return;
                     w.push_back(0);
                     w.push_back(0);
                     w.push_back(t[2]);
@@ -848,7 +887,16 @@ namespace dotr::gs
                     std::memcpy(v, q, 16);
                     w.insert(w.end(), v, v + 4);
                 });
-            size_t i = 2; // (the first tag's VIF words)
+            // DOTR_VIF_DUMP=<frame> (debugging): that frame's VIF1 stream as words (each tag's two VIF words in place) to
+            // dotr_vif.bin.
+            static const long long dumpAt = [] { const char *e = std::getenv("DOTR_VIF_DUMP"); return e ? std::atoll(e) : -1LL; }();
+            if (static_cast<long long>(g_frames) == dumpAt)
+                if (FILE *f = std::fopen("dotr_vif.bin", "ab"))
+                {
+                    std::fwrite(w.data(), 4, w.size(), f);
+                    std::fclose(f);
+                }
+            size_t i = tte ? 2 : 0; // (the first tag's VIF words)
             while (i < w.size())
             {
                 const uint32_t code = w[i];
@@ -857,7 +905,7 @@ namespace dotr::gs
                 {
                     // VU1's commands (UNPACK, MPG, MSCAL / MSCNT, the cycle, mask, row and buffer registers):
                     // runtime/dotr_vu1.cpp, its programs' packets back here as PATH1.
-                    i = vifSkip(w.data(), i, w.size());
+                    i = dotr::vu1::command(w.data(), i, w.size());
                     continue;
                 }
                 ++i;
@@ -882,7 +930,7 @@ namespace dotr::gs
             const uint32_t channel = ctx->r[4].uw[0], tag = ctx->r[5].uw[0];
             ++g_gs.sends;
             if (channel == kVif1Channel)
-                vifChain(ram, bozo::port::scratchpad(rt), tag);
+                vifChain(ram, bozo::port::scratchpad(rt), tag, false);
             else if (channel == kGifChannel)
                 gifChain(ram, bozo::port::scratchpad(rt), tag);
             else if (trace())
@@ -891,13 +939,65 @@ namespace dotr::gs
         }
 
         bool g_open = false;
-        uint64_t g_frames = 0;
+
+        // The game's own VIF1 kick, once a frame (0x209bac..0x209be4, after sceGsSyncPath): QWC = 0, TADR = the frame's
+        // chain, D_STAT = 2, CHCR = 0x145 (source chain, TTE, start). The store itself goes on to the engine's DMA (the
+        // channel ends at once, as the game's polls expect). The chain is read later, at the frame's sceGsSyncV: the
+        // game kicks it before its last tag is written (the console's DMA is still on the first packets when the CPU
+        // writes the end tag; read at the kick, the walk ran past the list's end into vertex data).
+        Runtime *g_rt = nullptr;
+        uint32_t g_vif1Tadr = 0;
+        bool g_vif1Pending = false, g_vif1Tte = false;
+        uint32_t g_vif1Chain = 0;
+        bool vif1Store(uint32_t pc, uint32_t address, uint32_t value)
+        {
+            if ((address >> 16) == 0x1200 && std::getenv("DOTR_XYOFFSET_TRACE"))
+                std::printf("[dotr:gs] pc %#x privileged %#x = %#x\n", pc, address, value);
+            if (address == kVif1Channel + 0x30)
+                g_vif1Tadr = value;
+            else if (address == kVif1Channel && (value & 0x100) && ((value >> 2) & 3) == 1 && g_rt)
+            {
+                if (g_vif1Pending) // (two kicks before a sceGsSyncV: the first read now)
+                    vifChain(g_rt->memory.ram(), bozo::port::scratchpad(g_rt), g_vif1Chain, g_vif1Tte);
+                ++g_gs.sends;
+                g_vif1Pending = true;
+                g_vif1Chain = g_vif1Tadr;
+                g_vif1Tte = (value & 0x40) != 0;
+            }
+            return false;
+        }
+
+        // sceGsPutDrawEnv(giftag): the draw environment (its A+D packet: FRAME_1, ZBUF_1, XYOFFSET_1, SCISSOR_1, ...) is
+        // sent by the library through PATH3, past the port's VIF1 chain: the same registers are set here too. The frame's
+        // origin is that XYOFFSET_1 (1728, 1824: the 640 x 448 frame centred at 2048).
+        void putDrawEnv(uint8_t *, R5900Context *ctx, Runtime *rt)
+        {
+            const uint32_t tag = ctx->r[4].uw[0] & 0x1ffffff0u;
+            const uint8_t *ram = rt->memory.ram();
+            uint64_t q[2];
+            std::memcpy(q, ram + tag, 16);
+            const uint32_t nloop = q[0] & 0x7fff;
+            for (uint32_t i = 0; i < nloop && tag + 16 * (i + 2) <= 0x2000000u; ++i)
+            {
+                std::memcpy(q, ram + tag + 16 * (i + 1), 16);
+                writeRegister(static_cast<uint32_t>(q[1] & 0xff), q[0]);
+            }
+            bozo::port::callLibrary(rt, ctx, kSceGsPutDrawEnv);
+        }
 
         // sceGsSyncV(mode): the frame the game sent is published, then the frame ends (BozoEngine's sceGsSyncV gives the
         // field's parity).
         void syncV(uint8_t *, R5900Context *ctx, Runtime *rt)
         {
-            publish();
+            // The game draws at 30 frames a second (its VIF1 kick every other sceGsSyncV): a vblank with nothing sent
+            // keeps the picture shown, as the GS's frame buffer does.
+            if (g_vif1Pending)
+            {
+                g_vif1Pending = false;
+                vifChain(rt->memory.ram(), bozo::port::scratchpad(rt), g_vif1Chain, g_vif1Tte);
+            }
+            if (g_gs.sends || !g_pending.empty())
+                publish();
             bozo::port::frameEnd(rt, ctx);
             bozo::port::callLibrary(rt, ctx, kSceGsSyncV);
         }
@@ -1008,8 +1108,8 @@ namespace dotr::gs
         }
         r.clearClip();
         r.endFrame();
-        const uint64_t vu1Calls = g_vu1Calls, vu1Kicks = 0, vu1Unknown = g_vu1Calls;
-        g_vu1Calls = 0;
+        uint64_t vu1Calls = 0, vu1Kicks = 0, vu1Unknown = 0;
+        dotr::vu1::frameStats(vu1Calls, vu1Kicks, vu1Unknown);
         if (trace() && (trace() >= 2 || g_frames % 60 == 0))
             std::printf("[dotr:gs] frame %llu: %llu sends, %zu draws, %llu triangles, %llu missing textures, %llu uploads, "
                         "%llu VU1 programs run (%llu not translated), %llu kicks\n",
@@ -1024,8 +1124,11 @@ namespace dotr::gs
         g_open = true;
     }
 
-    void install(bozo::port::Registry &registry)
+    void install(Runtime &rt, bozo::port::Registry &registry)
     {
+        g_rt = &rt;
+        bozo::port::setStorePatch(vif1Store);
+        dotr::vu1::setGifSink([](int path, const uint64_t q[2]) { gifQword(path == 1 ? g_path1 : g_path2, q); });
         auto &r = bozo::render::Renderer::instance();
         r.setEnabled(true);
         r.setPresentsAlone(true); // the window shows the port's frame
@@ -1034,6 +1137,7 @@ namespace dotr::gs
         g_open = true;
         registry.registerFunction(kSceDmaSend, dmaSend);
         registry.registerFunction(kSceGsSyncV, syncV);
+        registry.registerFunction(0x185100, putDrawEnv); // sceGsPutDrawEnv (kSceGsPutDrawEnv)
         dotr::tex::install(registry);
     }
 } // namespace dotr::gs

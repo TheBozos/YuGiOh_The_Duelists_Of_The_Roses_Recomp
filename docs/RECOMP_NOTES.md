@@ -113,6 +113,37 @@ Option 1 first. To do: the RPC server id and command list (`SD_pvRemoteCommandPr
 - **Memory card icon**: `icon00.ico`, `icon01.ico`, `icon02.ico`, `/icon.sys` (0x30f300..): the game writes the icons
   itself, probably from `DATA/ICON.MRG` (176,128 bytes).
 
+## Boot (runtime findings, 2026-12-03)
+
+- **Guest heap**: crt0 sets up the heap (`SetupHeap(0x1fe0000, 0x20000)`); main's first call (0x217b00) grows it with
+  `malloc(0x1eff0)` and `free`. A native `free` beside the guest `malloc` left the guest heap full and main returned at
+  frame 1: `free` is in `recomp/dotr_guest_names.txt` with `malloc`, `_malloc_r`, `_calloc_r` and `_free_r`.
+- **Own stack**: main moves `sp` to 0x912000 (its arena starts there, 0x11e800 bytes). The main thread's stack is set
+  to 0x902000..0x912000 each frame (`runtime/dotr_main.cpp`), or native handlers find no owned frame.
+- **SDRDRV** (0x80000701): the movie player calls `sceSdRemoteInit` and waits for the bind; a silent server answers
+  (`runtime/dotr_sound.cpp`), like KCEJEAST's 0x05730601.
+- **Movies**: the opening movie (player 0x242470, the SDK's ezmpeg sample, called from 0x1a83e0) is skipped for now
+  (the override returns 0); IPU decoding comes later.
+- **Drawing**: the game kicks VIF1 itself (0x209bac..0x209be4: QWC 0, TADR = the list, CHCR 0x145: chain, TTE, STR)
+  every other `sceGsSyncV`. Lists are double-buffered at 0x780000 and 0x600000, ended by tag 0x70000000 (written at
+  0x209a08). The port sees the CHCR store (`port::setStorePatch`) and reads the chain at the next `sceGsSyncV`.
+- **sceGsSetDefClear** returns the packet's size in qwords (6); the game advances its packet pointer by `v0 * 16`
+  (0x20a9b0). The engine's native one returns 0: the port's override calls it and returns 6. With 0 the clear packet
+  was overwritten and VU1 drew garbage.
+- **sceGsPutDrawEnv** is native: its A+D packet (FRAME_1 FBW 10 PSMCT16S, XYOFFSET_1 1728,1824, SCISSOR 640 x 448)
+  never passes the port's VIF1 reader, so the override feeds the same registers to the port's GS model. The frame is
+  640 x 448 at XYOFFSET_1's origin. The display environment: two PSMCT16S buffers, FBP 0 and 0x46.
+- **Text**: the game draws its text each frame into a CT16 buffer at FBP 0x118 (block 0x2300, 640 wide), then reads it
+  as a texture (TEX0 1024 x 512) for the menu labels and message boxes. The port draws that buffer into the renderer's
+  auxiliary image 1 and samples it there (u, v scaled to the buffer's SCISSOR). Drawn on the screen, its clear was the
+  black box over the story text.
+- **Reached** (2026-12-03): logos, title ("PRESS START BUTTON"), START, main menu (NEW GAME, CONTINUE, CUSTOM DUEL,
+  TRADE) at about frame 880 with START at frame 600; the earlier START / CROSS script ran on into the story's opening.
+- **VU1**: 13 MPG uploads at disjoint micro addresses join into one image (2016 pairs, hash 0x7d35e2ef09447169),
+  translated by `tools/dotr_vu1_gen.py`. Pair 0 is a dispatcher (`ILW.x vi1, 0(vi0)`, `JR vi1`); the boot MSCAL 0x40
+  stores 48 into mem[0].x. Entries: every upload's first pair plus 0x40, 0x2090, 0x3088. E-bit delay slots may hold
+  `B target` (MSCNT resumes at the target). FSAND is used.
+
 ## Comparisons
 
 PCSX2 is installed on this machine and the other ports compare against it (DC, Onimusha, TMB). It opens a window:

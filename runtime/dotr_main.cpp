@@ -26,6 +26,11 @@
 #include "bozo/app/window.h"
 #endif
 
+namespace
+{
+    constexpr uint32_t kGameStackTop = 0x912000u, kGameStackBottom = 0x902000u;
+}
+
 int main(int argc, char **argv)
 {
     dotr::installCrashTrace();
@@ -122,6 +127,15 @@ int main(int argc, char **argv)
     const uint64_t threadsAt = std::getenv("DOTR_THREADS_AT") ? std::strtoull(std::getenv("DOTR_THREADS_AT"), nullptr, 0) : 0;
     host.onFrame = [&](uint64_t f, const R5900Context *ctx)
     {
+        // main (0x1000d0) leaves the stack SetupThread gave (..0x2000000) for its own below 0x912000 (the arena main's
+        // init makes starts there) and never returns to it. Native handlers run below the interrupted thread's live
+        // stack pointer within its declared stack: declare the game's, once main has switched (before the first frame
+        // ends). 64 KB: the game's stack has no size of its own in the code; its deepest use seen is far above.
+        if (bozo::ee::Thread *main = d.kernel().thread(1); main && main->stack != kGameStackBottom)
+        {
+            main->stack = kGameStackBottom;
+            main->stackSize = kGameStackTop - kGameStackBottom;
+        }
         if (threadsAt && f == threadsAt)
             for (const auto &[id, t] : d.kernel().threads())
                 std::printf("[dotr:threads] %d state=%u wait=%u object=%u entry=%x pc=%x %s\n", id, unsigned(t->state),

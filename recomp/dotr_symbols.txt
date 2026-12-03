@@ -1,4 +1,4 @@
-# Symbol map of dotr.elf: bozo_symbolmap.py match, 764 functions.
+# Symbol map of SLUS_205.15: bozo_symbolmap.py match, 774 functions.
 _dpflt 0x17b3d0
 _dpfgt 0x17b3f0
 mwOverlayInit 0x17b410
@@ -530,6 +530,7 @@ _sceCd_cd_read_intr 0x190d20
 cmd_sem_init 0x190dc0
 cdvd_exit 0x190e58
 _sceCd_Poff_Intr 0x190f48
+sceCdSearchFile 0x190ff0
 _sceCd_ncmd_prechk 0x1912f0
 sceCdNcmdDiskReady 0x191460
 sceCdSync 0x1914f8
@@ -585,6 +586,8 @@ _lmcGetClientPtr 0x193a00
 sceMcGetSlotMax 0x193ae8
 sceMcOpen 0x193ba8
 sceMcMkdir 0x193ce0
+sceMcClose 0x193d18
+sceMcSeek 0x193dd0
 mceIntrReadFixAlign 0x193ea8
 sceMcRead 0x193f38
 sceMcWrite 0x194058
@@ -596,6 +599,13 @@ sceMcGetInfo 0x194380
 sceMcUdCheckNewCard 0x194508
 sceMcGetDir 0x194578
 mceStorePwd 0x1946d0
+sceMcChdir 0x194758
+sceMcFormat 0x1948a8
+sceMcDelete 0x194970
+sceMcFlush 0x194a98
+sceMcSetFileInfo 0x194b50
+sceMcRename 0x194d28
+sceMcUnformat 0x194e90
 atof 0x195088
 atoi 0x1950a0
 atol 0x1950c8

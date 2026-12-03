@@ -27,12 +27,12 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 
 | Milestone | |
 |---|:---:|
-| Disc layout, executable sections and IOP modules mapped | ⏳ |
-| Whole program recompiled by bozo-recomp | ⏳ |
-| Library symbol map for the executable | ⏳ |
-| Port build (`dotr-headless`, `duelists`) linked against BozoEngine | ⏳ |
-| Boot, memory-card check, logos | ⏳ |
-| Title screen and menus | ⏳ |
+| Disc layout, executable sections and IOP modules mapped | ✅ |
+| Whole program recompiled by bozo-recomp (main program and the code overlays) | ✅ |
+| Library symbol map for the executable | ✅ |
+| Port build (`dotr-headless`, `duelists`) linked against BozoEngine | ✅ |
+| Boot, memory-card check, logos (opening movie skipped, no sound yet) | 🟡 |
+| Title screen and main menu (VU1 meshes, text) | 🟡 |
 | Gameplay | ⏳ |
 | Save states, memory-card saves | ⏳ |
 | Linux build | ⏳ |

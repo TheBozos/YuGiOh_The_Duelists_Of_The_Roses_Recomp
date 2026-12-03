@@ -79,6 +79,17 @@ add_custom_command(OUTPUT ${dotr_sources}
           --externals ${dotr_externals} --symbols ${dotr_symbols} --report ${dotr_prep}/dotr_report.txt
   DEPENDS bozo-recomp ${dotr_image} ${dotr_externals} ${dotr_symbols}
   COMMENT "Recompiling SLUS_205.15")
+
+# The VU1 microcode of .vutext as C++ (tools/dotr_vu1_gen.py; runtime/dotr_vu1.cpp runs it). Not bozo-recomp's output,
+# so it lives in dotr_prep.
+set(dotr_vu1_cpp ${dotr_prep}/dotr_vu1_programs.cpp)
+add_custom_command(OUTPUT ${dotr_vu1_cpp}
+  COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/dotr_vu1_gen.py ${dotr_image} ${dotr_vu1_cpp}
+  DEPENDS ${dotr_image} ${CMAKE_SOURCE_DIR}/tools/dotr_vu1_gen.py ${CMAKE_SOURCE_DIR}/tools/dotr_vu0_pairs.py
+  COMMENT "Translating the VU1 microcode")
+list(APPEND dotr_sources ${dotr_vu1_cpp})
+# (hot: the generated game code's -O1 is not enough for it)
+set_source_files_properties(${dotr_vu1_cpp} PROPERTIES COMPILE_OPTIONS "-O2")
 add_custom_target(dotr_generate DEPENDS ${dotr_sources})
 
 add_library(dotr_game STATIC ${dotr_sources})

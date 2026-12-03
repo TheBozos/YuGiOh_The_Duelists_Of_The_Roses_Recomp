@@ -1,0 +1,14 @@
+# Names read by hand (scripts/symbols.sh passes this file to the matcher as --reviewed). name 0xADDR # evidence
+sceCdSearchFile 0x190ff0 # two arguments (s3 = a0 the file record, s2 = a1 the name, no layer), binds 0x80000597 (the search-file server) at 0x1910cc; called by the game at 0x2000ec and 0x243c64; the matcher's candidate for the three-argument sceCdLayerSearchFile
+# libmc 2430 (mcserv RPC 0x80000400): each function named by the command it sends with sceSifCallRpc (a1), on the
+# numbering the matched ones show: sceMcGetInfo 1, sceMcOpen 2, sceMcRead 5, sceMcWrite 6, sceMcGetDir 0xd,
+# sceMcGetSlotMax 0x15, sceMcInit 0xfe.
+sceMcClose 0x193d18 # command 3 (fd)
+sceMcSeek 0x193dd0 # command 4 (fd, offset, origin)
+sceMcFlush 0x194a98 # command 0xa (fd)
+sceMcChdir 0x194758 # command 0xc (port, slot, new dir, old dir)
+sceMcSetFileInfo 0x194b50 # command 0xe with the info and flags (five arguments)
+sceMcRename 0x194d28 # command 0xe too (port, slot, old name, new name): the old mcserv renames through set-info
+sceMcDelete 0x194970 # command 0xf (port, slot, name)
+sceMcFormat 0x1948a8 # command 0x10 (port, slot)
+sceMcUnformat 0x194e90 # command 0x11 (port, slot)

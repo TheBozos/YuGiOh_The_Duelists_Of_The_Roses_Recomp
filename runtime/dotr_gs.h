@@ -38,9 +38,9 @@ namespace dotr::tex
 
 namespace dotr::gs
 {
-    // sceDmaSend's chains (VIF1: Ot_draw's ordering table; GIF: gif_dma_reset's) read natively, the frame published at
-    // sceGsSyncV (vsync_wait, the end of main's loop).
-    void install(bozo::port::Registry &registry);
+    // sceDmaSend's chains and the game's own VIF1 kick (0x209bac..0x209be4: QWC 0, TADR, D_STAT, CHCR 0x145) read
+    // natively, the frame published at sceGsSyncV.
+    void install(Runtime &rt, bozo::port::Registry &registry);
     // A draw of the port's own, in the frame's primitive coordinates (screen()), after the game's draws of the frame.
     void queueDraw(const bozo::render::Material &material, const bozo::render::Vertex *vertices, uint32_t count,
                    std::shared_ptr<const bozo::render::Texture> texture);

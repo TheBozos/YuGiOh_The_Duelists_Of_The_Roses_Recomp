@@ -1,2 +1,13 @@
 # Library functions named in recomp/dotr_symbols.txt that run as the game's own code instead of being answered natively
 # (tools/dotr_symbols_native.py drops them from the map bozo-externals reads). One name per line.
+#
+# The allocator: newlib's malloc family (0x195140.. 0x19a690) runs as the game's code on its own heap (sbrk from the
+# heap SetupHeap gave, 0x1fe0000..). The engine answers malloc, free, _malloc_r, _calloc_r and _free_r natively by name, but
+# _realloc_r and _memalign_r stay the game's and read the chunk headers of the guest heap: a realloc of a native block
+# copied -4 bytes (the first fault at boot, _realloc_r 0x19ab70), and a native free left the guest heap full (main's first call grows the heap
+# with malloc + free, then memalign found no room: the game's init gave up and main returned). All of it guest code, one heap.
+malloc
+free
+_malloc_r
+_calloc_r
+_free_r
