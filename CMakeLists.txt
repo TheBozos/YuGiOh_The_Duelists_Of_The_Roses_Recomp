@@ -5,9 +5,8 @@ project(YuGiOh_The_Duelists_Of_The_Roses_Recomp LANGUAGES CXX)
 # call answered natively by the engine's runtime. No PS2 hardware model.
 # The ELF comes from the player's own disc (scripts/extract_iso.sh puts it in game/).
 #
-# A SKELETON: it imports the engine and checks the ELF. The rest (the prepared image, the externals list, bozo-recomp's
-# translation, the port's runtime and the executables dotr-headless and duelists) is this port's own work: copy
-# it from a finished port (Onimusha_Recomp, Shinobido_WOTN_Recomp or Amplitude_Recomp) and rename.
+# Laid out as Call_Of_Duty_World_At_War_Recomp's (a stripped executable: recomp/dotr_symbols.txt names its libraries),
+# with Jade Cocoon 2's scheme for the code overlays (CodeWarrior modules, each compiled as an image of its own).
 
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -29,7 +28,117 @@ set(BOZO_APP ${DOTR_WINDOW} CACHE BOOL "" FORCE)
 set(BOZO_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 add_subdirectory("${BOZO_ENGINE_DIR}" BozoEngine)
 
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(DOTR_ISO "${CMAKE_SOURCE_DIR}/Yu-Gi-Oh! The Duelists of the Roses (USA).iso" CACHE FILEPATH "User-owned NTSC-U disc image")
+
 set(dotr_elf ${DOTR_GAME_DIR}/SLUS_205.15)
+set(dotr_symbols ${CMAKE_SOURCE_DIR}/recomp/dotr_symbols.txt)
+# dotr_prep: the lists made before translation; dotr_gen: bozo-recomp's output only (it removes any other dotr_* file).
+set(dotr_prep ${CMAKE_BINARY_DIR}/dotr_prep)
+set(dotr_gen ${CMAKE_BINARY_DIR}/dotr_gen)
+file(MAKE_DIRECTORY ${dotr_prep} ${dotr_gen})
 if(NOT EXISTS ${dotr_elf})
   message(FATAL_ERROR "${dotr_elf} not found: run scripts/extract_iso.sh <iso> first")
+endif()
+file(GLOB dotr_port_sources CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/runtime/dotr_*.cpp)
+
+# The image bozo-recomp translates and the runner loads (tools/dotr_prepare.py: the SHA-1 checked, the main program only,
+# its code, VU microcode and data told apart).
+set(dotr_image ${dotr_prep}/dotr.elf)
+add_custom_command(OUTPUT ${dotr_image}
+  COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/dotr_prepare.py ${dotr_elf} ${dotr_image}
+  DEPENDS ${dotr_elf} ${CMAKE_SOURCE_DIR}/tools/dotr_prepare.py
+  COMMENT "Preparing SLUS_205.15")
+
+# The externals: library and kernel functions named by the symbol map become stubs the runtime answers; every address
+# the port registers (tools/dotr_overrides_list.py scans runtime/) becomes an override or a native site. The names the
+# game's own code keeps (recomp/dotr_guest_names.txt) are left out of the map it reads.
+set(dotr_externals ${dotr_prep}/dotr_externals.txt)
+set(dotr_guest_names ${CMAKE_SOURCE_DIR}/recomp/dotr_guest_names.txt)
+set(dotr_symbols_native ${dotr_prep}/dotr_symbols_native.txt)
+add_custom_command(OUTPUT ${dotr_externals}
+  COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/dotr_overrides_list.py ${CMAKE_SOURCE_DIR}/runtime ${dotr_prep}/dotr_overrides.txt
+  COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/dotr_symbols_native.py ${dotr_symbols} ${dotr_guest_names} ${dotr_symbols_native}
+  COMMAND bozo-externals ${dotr_image} ${dotr_externals} --symbols ${dotr_symbols_native} --overrides ${dotr_prep}/dotr_overrides.txt
+  DEPENDS bozo-externals ${dotr_image} ${dotr_symbols} ${dotr_guest_names} ${CMAKE_SOURCE_DIR}/tools/dotr_symbols_native.py
+          ${CMAKE_SOURCE_DIR}/tools/dotr_overrides_list.py ${dotr_port_sources}
+  COMMENT "Listing the externals of SLUS_205.15")
+
+set(dotr_chunks 32)
+set(dotr_sources ${dotr_gen}/dotr_functions.h ${dotr_gen}/dotr_table.cpp)
+math(EXPR dotr_last "${dotr_chunks} - 1")
+foreach(i RANGE ${dotr_last})
+  if(i LESS 10)
+    list(APPEND dotr_sources ${dotr_gen}/dotr_00${i}.cpp)
+  else()
+    list(APPEND dotr_sources ${dotr_gen}/dotr_0${i}.cpp)
+  endif()
+endforeach()
+add_custom_command(OUTPUT ${dotr_sources}
+  COMMAND bozo-recomp ${dotr_image} ${dotr_gen} --prefix dotr --files ${dotr_chunks} --no-comments
+          --externals ${dotr_externals} --symbols ${dotr_symbols} --report ${dotr_prep}/dotr_report.txt
+  DEPENDS bozo-recomp ${dotr_image} ${dotr_externals} ${dotr_symbols}
+  COMMENT "Recompiling SLUS_205.15")
+add_custom_target(dotr_generate DEPENDS ${dotr_sources})
+
+add_library(dotr_game STATIC ${dotr_sources})
+target_link_libraries(dotr_game PUBLIC bozo_runtime_headers)
+target_include_directories(dotr_game PUBLIC ${dotr_gen} PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+target_compile_options(dotr_game PRIVATE -O1 -w -ffp-contract=off)
+
+# The code overlays (762 CodeWarrior modules in DATA/*MODULE.MRG, all loaded at 0x1e00000), each compiled as an image of
+# its own, in batches; dotr_overlays.cpp registers them by their 64-byte header (tools/dotr_overlays.py).
+set(dotr_overlay_gen ${CMAKE_BINARY_DIR}/dotr_overlays)
+set(dotr_overlay_batches 16)
+set(dotr_overlay_sources ${dotr_overlay_gen}/dotr_overlays.cpp)
+math(EXPR dotr_overlay_last "${dotr_overlay_batches} - 1")
+foreach(i RANGE ${dotr_overlay_last})
+  if(i LESS 10)
+    list(APPEND dotr_overlay_sources ${dotr_overlay_gen}/dotr_overlays_0${i}.cpp)
+  else()
+    list(APPEND dotr_overlay_sources ${dotr_overlay_gen}/dotr_overlays_${i}.cpp)
+  endif()
+endforeach()
+add_custom_command(OUTPUT ${dotr_overlay_sources}
+  COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/dotr_overlays.py ${DOTR_GAME_DIR} ${dotr_overlay_gen}
+          $<TARGET_FILE:bozo-recomp> ${dotr_externals} ${dotr_overlay_batches}
+  DEPENDS bozo-recomp ${dotr_externals} ${CMAKE_SOURCE_DIR}/tools/dotr_overlays.py
+          ${DOTR_GAME_DIR}/DATA/CMODULE.MRG ${DOTR_GAME_DIR}/DATA/BMODULE.MRG ${DOTR_GAME_DIR}/DATA/MMODULE.MRG
+  COMMENT "Compiling the code overlays (bozo-recomp, one image per module)")
+add_library(dotr_overlays STATIC ${dotr_overlay_sources})
+target_link_libraries(dotr_overlays PUBLIC bozo_runtime_headers)
+target_include_directories(dotr_overlays PRIVATE ${dotr_overlay_gen}/gen ${CMAKE_SOURCE_DIR}/runtime)
+target_compile_options(dotr_overlays PRIVATE -O1 -w -ffp-contract=off)
+
+set(dotr_runtime_sources ${dotr_port_sources})
+list(FILTER dotr_runtime_sources EXCLUDE REGEX "dotr_main\\.cpp$")
+set(dotr_defs DOTR_DEFAULT_ELF="${dotr_image}" DOTR_DEFAULT_ISO="${DOTR_ISO}" DOTR_SYMBOL_MAP="${dotr_symbols}")
+
+add_executable(dotr-headless runtime/dotr_main.cpp ${dotr_runtime_sources})
+target_link_libraries(dotr-headless PRIVATE dotr_game dotr_overlays bozo_host)
+target_include_directories(dotr-headless PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+target_compile_definitions(dotr-headless PRIVATE ${dotr_defs})
+if(MINGW)
+  target_link_options(dotr-headless PRIVATE -static)
+endif()
+
+# The game in a window (SDL3, OpenGL 3.3): the same port, the PC's pads and sound.
+if(DOTR_WINDOW)
+  add_executable(duelists runtime/dotr_main.cpp ${dotr_runtime_sources})
+  target_link_libraries(duelists PRIVATE dotr_game dotr_overlays bozo_host bozo_app)
+  target_include_directories(duelists PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+  target_compile_definitions(duelists PRIVATE DOTR_WITH_WINDOW ${dotr_defs})
+  if(WIN32)
+    enable_language(RC)
+    set_source_files_properties(runtime/app/duelists.rc PROPERTIES OBJECT_DEPENDS
+      "${CMAKE_SOURCE_DIR}/runtime/app/duelists.ico;${CMAKE_SOURCE_DIR}/runtime/app/duelists.manifest")
+    target_sources(duelists PRIVATE runtime/app/duelists.rc)
+  endif()
+  if(MINGW)
+    target_link_options(duelists PRIVATE -static)
+    get_filename_component(dotr_toolchain_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    add_custom_command(TARGET duelists POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:duelists> -DSEARCH=${dotr_toolchain_bin}
+              -P ${CMAKE_SOURCE_DIR}/cmake/copy_runtime_dlls.cmake)
+  endif()
 endif()

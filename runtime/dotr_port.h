@@ -1,0 +1,16 @@
+// Yu-Gi-Oh! The Duelists of the Roses' native port boundary.
+#pragma once
+#include "bozo/libs/libraries.h"
+#include "bozo/port.h"
+#include "bozo/state.h"
+#include <cstdint>
+
+namespace dotr
+{
+    // The port's overrides and native instruction sites (runtime/dotr_port.cpp).
+    void install(Runtime &rt, bozo::port::Registry &registry, bozo::libs::Libraries &libraries);
+    // The code overlays (DATA/*MODULE.MRG) as modules of the function table.
+    void installOverlays(Runtime &rt);
+    // Konami's sound driver's RPC server, native and silent for now (runtime/dotr_sound.cpp).
+    void installSound(bozo::libs::Libraries &libraries);
+} // namespace dotr
