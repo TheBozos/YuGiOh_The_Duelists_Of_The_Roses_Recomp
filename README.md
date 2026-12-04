@@ -41,7 +41,25 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Gameplay (dueling, the campaign), the stages' sky and far ground (VU1's clipper) | ✅ |
 | Save states (command line and window) | ✅ |
 | Memory-card saves (the save after the ending written to a card folder, Continue loads it) | ✅ |
+| Player release: Duelists Launcher, the offline build kit, `tools/dotr_build.py`, `tools/make_release.py` (not published yet) | 🟡 |
 | Linux build | ⏳ |
+
+## Play (the release)
+
+1. Download `YuGiOh_The_Duelists_Of_The_Roses_Recomp-<version>-bozo.zip` from the
+   [releases](https://github.com/TheBozos/YuGiOh_The_Duelists_Of_The_Roses_Recomp/releases) and check its SHA-256
+   against the release page (`Get-FileHash` in PowerShell).
+2. Unzip it anywhere except Program Files (about 10 GB free) and start **Duelists Launcher.exe**.
+3. Select your disc image of the North American release (`SLUS-20515`: a .iso, or a .bin with its .cue), **Prepare
+   the game** (once: the game is built on your PC from your disc with the bundled tools, offline), then **Play**.
+
+Nothing of the game is in the download. Saves (the memory cards) and settings stay in
+`%APPDATA%\YuGiOh_The_Duelists_Of_The_Roses_Recomp`. The launcher offers updates. Windows only for now.
+
+[RecompLauncher](https://recomplauncher.com) can install the download too (`recomplauncher.json`). What changed in
+each release: [CHANGELOG.md](CHANGELOG.md). How a release is made: `tools/make_release.py`, `tools/make_build_kit.py`,
+`.github/workflows/release.yml` and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) (Shinobido_WOTN_Recomp's
+scheme, from TMB_Recomp and Onimusha_Recomp; the launcher in `launcher/`, the build driver `tools/dotr_build.py`).
 
 ## Building
 
@@ -54,6 +72,15 @@ scripts/extract_iso.sh "/path/to/your/disc.iso"   # the disc's files into game/ 
 scripts/build_runtime.sh                           # builds dotr-headless and duelists
 scripts/run.sh --frames 600                        # the headless runner
 ```
+
+The release's way, from the disc image to a game folder in one command (verify, extract, configure, recompile,
+compile, stage; the same steps as the two scripts, resumable):
+
+```bash
+python tools/dotr_build.py --disc "/path/to/your/disc.iso" --out /path/to/work   # the game in /path/to/work/Duelists
+```
+
+The launcher is a project of its own: `cmake -S launcher -B build/launcher -G Ninja && cmake --build build/launcher`.
 
 See [docs/RECOMP_NOTES.md](docs/RECOMP_NOTES.md) for how the port is made and what each stage found.
 

@@ -24,8 +24,19 @@ if(NOT BOZO_ENGINE_DIR)
   set(BOZO_ENGINE_DIR "${CMAKE_SOURCE_DIR}/BozoEngine" CACHE PATH "" FORCE)
 endif()
 option(DOTR_WINDOW "Build the SDL3 native game window (duelists) next to dotr-headless" ON)
+option(DOTR_GUI_SUBSYSTEM "duelists.exe without a console window (the release's build, tools/dotr_build.py)" OFF)
 set(BOZO_APP ${DOTR_WINDOW} CACHE BOOL "" FORCE)
 set(BOZO_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+# The movies' decoder (libmpeg's, FFmpeg's MPEG-2 video): a minimal static FFmpeg in DOTR_FFMPEG_ROOT when there is one
+# (the build kit's, or scripts/build_ffmpeg.sh's in build/ffmpeg), handed to BozoEngine as BOZO_FFMPEG_ROOT. Without
+# it the system's FFmpeg through pkg-config (MSYS2's: its DLLs beside the game).
+set(DOTR_FFMPEG_ROOT "${CMAKE_SOURCE_DIR}/build/ffmpeg" CACHE PATH "Minimal static FFmpeg (the build kit's, scripts/build_ffmpeg.sh)")
+if(DOTR_FFMPEG_ROOT AND EXISTS "${DOTR_FFMPEG_ROOT}/lib/libavcodec.a")
+  set(BOZO_FFMPEG_ROOT "${DOTR_FFMPEG_ROOT}" CACHE PATH "FFmpeg folder (include/, lib/) for libmpeg's decoder" FORCE)
+  message(STATUS "Duelists of the Roses: the movies' FFmpeg from ${DOTR_FFMPEG_ROOT} (static, MPEG-2 only)")
+else()
+  set(BOZO_FFMPEG_ROOT "" CACHE PATH "FFmpeg folder (include/, lib/) for libmpeg's decoder" FORCE)
+endif()
 add_subdirectory("${BOZO_ENGINE_DIR}" BozoEngine)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -156,6 +167,10 @@ if(DOTR_WINDOW)
   target_include_directories(duelists PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${dotr_audio_gen})
   add_dependencies(duelists dotr_native_audio)
   target_compile_definitions(duelists PRIVATE DOTR_WITH_WINDOW ${dotr_defs})
+  if(DOTR_GUI_SUBSYSTEM)
+    # The release's build (tools/dotr_build.py): no console window (the launcher starts it).
+    set_target_properties(duelists PROPERTIES WIN32_EXECUTABLE TRUE)
+  endif()
   if(WIN32)
     enable_language(RC)
     set_source_files_properties(runtime/app/duelists.rc PROPERTIES OBJECT_DEPENDS

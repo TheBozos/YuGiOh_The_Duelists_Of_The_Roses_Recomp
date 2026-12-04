@@ -266,6 +266,36 @@ the memory card, plays the ending movie (`EDMV_A5.PSS`) and the credits, and ret
 frames 136,000-140,000, the title by 144,000 in the scripted run). Continue on the title menu loads that save: the post-game scene at Stonehenge (Seto and Simon, the two
 roses). `scripts/route_campaign_end.sh` plays it all from boot, with the memory card in a folder.
 
+## The player release (2026-12-04)
+
+Shinobido_WOTN_Recomp's scheme (from TMB_Recomp and Onimusha_Recomp), adapted:
+
+- `YuGiOh_The_Duelists_Of_The_Roses_Recomp-<version>-bozo.zip` (`tools/make_release.py`): the committed source, the
+  pinned BozoEngine release, an offline build kit (`tools/make_build_kit.py`: GCC, CMake and Ninja from pinned MSYS2
+  packages, `tools/build_kit_packages.json`; an embeddable Python; the SDL3 and Dear ImGui sources; a static FFmpeg
+  with the MPEG-2 decoder only) and Duelists Launcher. Nothing of the game: the zip is audited for ELF, IRX, ISO9660
+  content, the disc's archive and stream extensions (.mrg, .pss, .pcm, .grp...) and disc file names.
+- `tools/dotr_build.py`, the build driver: verify (the image's boot executable is `SLUS_205.15`, SHA-1 checked; .iso,
+  or .bin/.cue through the engine's disc reader), extract (only what the build reads: the ELF, `DATA/CMODULE.MRG`,
+  `BMODULE.MRG`, `MMODULE.MRG` and `IOP/*.IRX`, 12 files, 80 MB), configure, tools, recompile, compile, stage. The
+  same steps as `scripts/extract_iso.sh` and `scripts/build_runtime.sh`, resumable, with a line protocol the launcher
+  and RecompLauncher (`recomplauncher.json`) read. The staged folder holds `duelists.exe`, `dotr.elf`,
+  `dotr_symbols.txt`, `disc.iso` (a hard link to the player's image on the same drive, else a copy) and
+  `dotr_build.json`.
+- `runtime/dotr_main.cpp`: a folder with `dotr_build.json` takes `dotr.elf`, `disc.iso` and `dotr_symbols.txt` from
+  beside the exe (the folder can move); `--symbols FILE`. A played game (a window shown, no pad script, no
+  `--card-dir`) keeps its memory cards in the user folder (`%APPDATA%\YuGiOh_The_Duelists_Of_The_Roses_Recomp`, or
+  `PS2X_USER_DIR`); `DOTR_MEMORY_CARDS=1` keeps them in memory.
+- CMake: `DOTR_GUI_SUBSYSTEM` (no console, the release's build), `DOTR_FFMPEG_ROOT` (the kit's static FFmpeg, else
+  `build/ffmpeg` from `scripts/build_ffmpeg.sh`, else the system's through pkg-config, as before). The movies do need
+  FFmpeg: libmpeg's decoder is FFmpeg's; the release's build requires it (`BOZO_REQUIRE_FFMPEG`).
+- The launcher (`launcher/`, a CMake project of its own): Shinobido Launcher without its Textures tab (the port has no
+  texture packs). Windows only; the Linux code paths are kept but not built or shipped.
+
+Checked: `tools/dotr_build.py` from the disc with MSYS2's toolchain into a fresh folder (575 s: configure 56, tools
+10, recompile 1, compile 505, stage 3); the staged `duelists.exe`, moved away with the build folder out of reach,
+boots `--hidden --frames 2000` into the opening movie and ends at the frame limit.
+
 ## Comparisons
 
 PCSX2 is installed on this machine and the other ports compare against it (DC, Onimusha, TMB). It opens a window:
@@ -312,4 +342,4 @@ saved) ended in a Windows bugcheck (0x1000007E); the software renderer with text
 3. Symbol map (`scripts/symbols.sh <reference.elf>...`).
 4. Recompile with bozo-recomp: main program, then the overlays as separate images.
 5. Runtime: boot to a stable idle, then graphics, sound (KCEJEAST), movies, input, memory cards.
-6. Headless route bot (first duel, with cheats to get through), player zip, launcher.
+6. Headless route bot (first duel, with cheats to get through), player zip, launcher (see the player release above).

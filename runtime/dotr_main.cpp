@@ -18,6 +18,15 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #ifdef DOTR_WITH_WINDOW
 #include "bozo/app/app.h"
 #include "bozo/app/audio_device.h"
@@ -29,6 +38,42 @@
 namespace
 {
     constexpr uint32_t kGameStackTop = 0x912000u, kGameStackBottom = 0x902000u;
+
+    // The folder of this executable ("" when unknown).
+    std::filesystem::path executableFolder()
+    {
+#ifdef _WIN32
+        std::wstring buffer(32768, L'\0');
+        const DWORD n = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+        if (n == 0 || n >= buffer.size())
+            return {};
+        buffer.resize(n);
+        return std::filesystem::path(buffer).parent_path();
+#else
+        std::error_code ec;
+        const std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe", ec);
+        return ec ? std::filesystem::path() : self.parent_path();
+#endif
+    }
+
+    // A game folder staged by tools/dotr_build.py (the release's launcher builds it on the player's PC) holds what the
+    // build's absolute paths name in a developer's tree: the prepared ELF (dotr.elf), the symbol map (dotr_symbols.txt)
+    // and the disc image (disc.iso) beside the executable. Each is taken from there when present, so the folder can be
+    // moved; --elf, --iso and --symbols still come first. Only a folder the stage step made (it writes
+    // dotr_build.json): a developer's build folder is left as it is. (Shinobido_WOTN_Recomp's scheme.)
+    void useStagedFolder(bozo::host::FreeOptions &options)
+    {
+        const std::filesystem::path here = executableFolder();
+        std::error_code ec;
+        if (here.empty() || !std::filesystem::exists(here / "dotr_build.json", ec))
+            return;
+        if (std::filesystem::exists(here / "dotr.elf", ec))
+            options.elf = (here / "dotr.elf").string();
+        if (std::filesystem::exists(here / "disc.iso", ec))
+            options.iso = (here / "disc.iso").string();
+        if (std::filesystem::exists(here / "dotr_symbols.txt", ec))
+            options.symbolMap = (here / "dotr_symbols.txt").string();
+    }
 }
 
 int main(int argc, char **argv)
@@ -49,6 +94,7 @@ int main(int argc, char **argv)
     options.elf = DOTR_DEFAULT_ELF;
     options.iso = DOTR_DEFAULT_ISO;
     options.symbolMap = DOTR_SYMBOL_MAP;
+    useStagedFolder(options); // (a release's game folder: dotr.elf, disc.iso and dotr_symbols.txt beside it)
     options.frames = window ? 0 : 600;
     options.printGameOutput = true;
     // The IOP modules advance while no frame ends (a boot that waits on an RPC server before its first frame).
@@ -67,6 +113,8 @@ int main(int argc, char **argv)
             options.elf = argv[++i];
         else if (a == "--iso" && i + 1 < argc)
             options.iso = argv[++i];
+        else if (a == "--symbols" && i + 1 < argc)
+            options.symbolMap = argv[++i];
         else if (a == "--wav" && i + 1 < argc)
             wav = argv[++i];
         else if (a == "--headless")
@@ -99,14 +147,26 @@ int main(int argc, char **argv)
 #endif
         else
         {
-            std::fprintf(stderr, "Usage: duelists [--frames N] [--headless] [--elf FILE] [--iso FILE] [--card-dir DIR]\n"
-                                 "                [--pad-script FILE] [--wav FILE] [--profile-io] [--quiet] [--mute]\n"
+            std::fprintf(stderr, "Usage: duelists [--frames N] [--headless] [--elf FILE] [--iso FILE] [--symbols FILE]\n"
+                                 "                [--card-dir DIR] [--pad-script FILE] [--wav FILE] [--profile-io] [--quiet] [--mute]\n"
                                  "                [--dump-ram FILE] [--load-state FILE] [--save-state FILE --save-state-at N]\n"
                                  "                [--fullscreen] [--no-vsync] [--hidden] [--capture-dir DIR --capture-frame N]\n");
             return a == "--help" ? 0 : 2;
         }
     }
     options.realTime = window;
+#ifdef DOTR_WITH_WINDOW
+    // The memory cards of a played game live in the user folder (%APPDATA%\YuGiOh_The_Duelists_Of_The_Roses_Recomp: mc0,
+    // mc1, or PS2X_USER_DIR), so a save outlives the session without --card-dir. Headless and scripted runs (a pad
+    // script, a hidden window) keep fresh cards in memory unless given --card-dir, so a test never touches the player's
+    // saves; DOTR_MEMORY_CARDS=1 keeps them in memory for a played game too. (Shinobido_WOTN_Recomp's rule.)
+    if (window && !windowOptions.hidden && options.padScript.empty() && options.cardDir.empty() &&
+        !std::getenv("DOTR_MEMORY_CARDS") && !bozo::app::userDirectory().empty())
+    {
+        options.cardDir = bozo::app::userDirectory().string();
+        std::printf("[dotr] memory cards in %s\n", options.cardDir.c_str());
+    }
+#endif
     options.gameTag = "SLUS-20515"; // a save state loads only into this game
     bozo::host::FreeHost host(options);
     bozo::ee::Dispatcher d(host);
