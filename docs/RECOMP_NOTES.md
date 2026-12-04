@@ -219,7 +219,7 @@ Found that way, in a duel: the enemy's life points are a 16-bit word at 0x317b1a
 the enemy's deck count at 0x317a10 (40 at the start). `DOTR_POKE=317b1a=0/2@<from>-<to>` during a duel ends it: YOU
 WIN, as if the LP had run out, and the win counts (the map shows 1 WIN).
 
-## Route bot: the campaign's first duel (2026-12-04)
+## Route bot: the campaign's first duels (2026-12-04)
 
 `scripts/route_campaign_first.sh` goes on from the practice duel: Simon's words, "Select initial deck" (START at frame
 51,600: that menu, too, ignores CROSS), the story to the choice of side (CROSS every 40 frames to about frame 56,700), "Side with Lancastrians" (CROSS and START alternately
@@ -227,7 +227,9 @@ every 20 frames: START at the wrong moment opens the deck builder), the campaign
 Chester, Weevil Underwood's words, and the duel from about frame 64,200 (forest terrain; our deck leader Fairy King
 Truesdale). The win is the cheat above: enemy LP to 0 from frame 64,405, YOU WIN at about 64,650. After the duel, the
 Graveyards Slot Machine (its reels stop with SQUARE, TRIANGLE and CIRCLE), then the map again: "Master! Choose a
-destination.", 1 WIN 0 LOSS. 68,000 frames, about 20 minutes. Played by hand (START to end turns, CROSS), the duel ran
+destination.", 1 WIN 0 LOSS. The map then offers Lancashire (Pegasus) and Towton (Keith): RIGHT then CROSS, Keith's
+words, his duel from about frame 68,100 (wasteland terrain), won the same way (the enemy LP word is at the same
+address in this duel), the slot machine, the map again: 2 WIN 0 LOSS. 72,000 frames, about 21 minutes. Played by hand (START to end turns, CROSS), the duel ran
 past turn 5 with no LP lost on either side: our hand and attacks need a real strategy, which the bot does not have.
 
 ## Comparisons
