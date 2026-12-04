@@ -498,6 +498,16 @@ namespace dotr
             sound->notifyFrameCompleted();
     }
 
+    // Save states: the sound modules' IOP host (memory, tasks, RPC servers, libsd and the mixer) and the libspu2 bindings'
+    // own state.
+    void audioState(bozo::state::Archive &a)
+    {
+        if (sound)
+            sound->serialize(a);
+        bozo::state::pod(a, spu);
+    }
+    std::string audioUnsaveable() { return sound ? sound->unsaveable() : std::string(); }
+
     void installAudio(bozo::libs::Libraries &libraries)
     {
         sound = std::make_unique<bozo::native::irx::CompiledLibraries>(libraries, kDotrAudioHeapStart);

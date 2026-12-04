@@ -10,6 +10,7 @@
 #include "dotr_vu1.h"
 
 #include "bozo/ee/dispatcher.h"
+#include "bozo/libs/libraries.h"
 #include "bozo/render/renderer.h"
 
 #include <algorithm>
@@ -989,6 +990,18 @@ namespace dotr::gs
         // field's parity).
         void syncV(uint8_t *, R5900Context *ctx, Runtime *rt)
         {
+            // The movie player (0x242470, called from 0x1a84a4) has returned: the game's wrapper calls sceGsSyncV next.
+            // The game links no sceMpegDelete, so libmpeg's decoder would stay with the movie's last pictures (and a save
+            // state would wait for ever: "a movie is playing"). Released here as sceMpegDelete does.
+            if (ctx->r[31].uw[0] == 0x1a84b8u)
+            {
+                bozo::libs::MpegState &mpeg = bozo::port::libraries(rt).mpeg;
+                mpeg.active = false;
+                mpeg.decoder.reset();
+                mpeg.decoded.clear();
+                if (bozo::port::libraries(rt).movieSound)
+                    bozo::port::libraries(rt).movieSound->stop();
+            }
             // The game draws at 30 frames a second (its VIF1 kick every other sceGsSyncV): a vblank with nothing sent
             // keeps the picture shown, as the GS's frame buffer does.
             if (g_vif1Pending)
@@ -1002,6 +1015,30 @@ namespace dotr::gs
             bozo::port::callLibrary(rt, ctx, kSceGsSyncV);
         }
     } // namespace
+
+    // Save states: the GS registers the port models and the VIF1 kick waiting for sceGsSyncV (the draws in flight are
+    // not kept: the game sends its whole frame again).
+    void state(bozo::state::Archive &a)
+    {
+        Gs &gs = g_gs;
+        bozo::state::fields(a, gs.prim, gs.tex0, gs.tex1, gs.clamp, gs.alpha, gs.test, gs.zbuf, gs.frame, gs.xyoffset,
+                            gs.scissor, gs.fogcol, gs.texa, gs.prmodecont, gs.prmode, gs.bitbltbuf, gs.trxpos, gs.trxreg,
+                            gs.shadowDrawn, gs.textDrawn, gs.rgba, gs.uv, gs.fog);
+        bozo::state::fields(a, g_vif1Tadr, g_vif1Pending, g_vif1Tte, g_vif1Chain);
+        bozo::state::pod(a, g_path1);
+        bozo::state::pod(a, g_path2);
+        bozo::state::pod(a, g_path3);
+        if (a.loading())
+        {
+            gs.image.clear();
+            gs.imaging = gs.imageShort = false;
+            gs.queued = 0;
+            gs.batchOpen = false;
+            gs.texture.reset();
+            gs.batch.clear();
+            g_pending.clear();
+        }
+    }
 
     void queueDraw(const Material &material, const Vertex *vertices, uint32_t count,
                    std::shared_ptr<const bozo::render::Texture> texture)

@@ -46,5 +46,6 @@ namespace dotr::gs
                    std::shared_ptr<const bozo::render::Texture> texture);
     // The frame's draws to the renderer, the frame presented (sceGsSyncV, or a movie's vblank while the game sleeps).
     void publish();
+    void state(bozo::state::Archive &a); // save states: the GS registers modelled, VIF1's pending kick
     bozo::render::Screen screen();
 } // namespace dotr::gs

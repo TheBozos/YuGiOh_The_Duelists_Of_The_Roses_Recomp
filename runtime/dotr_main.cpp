@@ -118,6 +118,8 @@ int main(int argc, char **argv)
     dotr::installOverlays(d.runtime());
     bozo::port::Registry registry;
     dotr::install(d.runtime(), registry, host.libraries());
+    if (bozo::state::Sections *sections = host.stateSections())
+        dotr::installState(*sections);
     std::string error;
     if (!host.setUp(d, dotr_external_table, dotr_external_count, &registry, error))
     {
@@ -141,6 +143,7 @@ int main(int argc, char **argv)
             main->stackSize = kGameStackTop - kGameStackBottom;
         }
         dotr::audioFrame();
+        dotr::cheatsFrame(f, d.runtime().memory.ram());
         if (threadsAt && f == threadsAt)
             for (const auto &[id, t] : d.kernel().threads())
                 std::printf("[dotr:threads] %d state=%u wait=%u object=%u entry=%x pc=%x %s\n", id, unsigned(t->state),
@@ -275,7 +278,11 @@ int main(int argc, char **argv)
         game.framesEnded = [&] { return host.framesEnded(); };
         game.saveState = [&](int slot) { host.requestSave(bozo::app::stateSlotPath(slot)); };
         game.loadState = [&](int slot) { host.requestLoad(bozo::app::stateSlotPath(slot)); };
-        host.onStateMessage = [](bool, const std::string &message) { bozo::app::notify(message); };
+        host.onStateMessage = [](bool, const std::string &message)
+        {
+            std::printf("[dotr:state] %s\n", message.c_str());
+            bozo::app::notify(message);
+        };
         result = bozo::app::runWindow(windowOptions, game, &devices);
     }
     else

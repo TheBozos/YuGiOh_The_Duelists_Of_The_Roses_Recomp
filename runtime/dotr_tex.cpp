@@ -741,13 +741,14 @@ namespace dotr::tex
     void state(bozo::state::Archive &a)
     {
         std::lock_guard<std::recursive_mutex> lock(g_lock);
-        bozo::state::fields(a, g_packets, g_mem, g_pageGeneration, g_generation);
+        bozo::state::fields(a, g_packets, g_mem, g_pageGeneration, g_generation, g_texa, g_cbp0, g_cbp1, g_texclut,
+                            g_clutVersion);
+        bozo::state::pod(a, g_clut); // where each CLUT entry was loaded from (a portrait's CLUT is loaded once)
         if (a.loading())
         {
             g_cache.clear(); // decoded from the store it had
             g_byContent.clear();
-            for (ClutSlot &slot : g_clut)
-                slot = ClutSlot{}; // (the next loads fill it again)
+            ++g_generation;
         }
     }
 

@@ -3,6 +3,8 @@
 #include "bozo/libs/libraries.h"
 #include "bozo/port.h"
 #include "bozo/state.h"
+
+#include <string>
 #include <cstdint>
 
 namespace dotr
@@ -14,5 +16,9 @@ namespace dotr
     // The movie player's pictures (runtime/dotr_movie.cpp): libmpeg's pictures shown at the player's sceGsSwapDBuff.
     void installMovie(bozo::port::Registry &registry);
     void installAudio(bozo::libs::Libraries &libraries); // runtime/dotr_audio.cpp: the compiled sound driver
-    void audioFrame();                                    // a game frame ended (the driver's vblank handler)
+    void cheatsFrame(uint64_t frame, uint8_t *ram); // runtime/dotr_cheats.cpp: DOTR_POKE, DOTR_DUMP_AT
+    void audioFrame();
+    void audioState(bozo::state::Archive &a); // save states (runtime/dotr_audio.cpp)
+    std::string audioUnsaveable();
+    void installState(bozo::state::Sections &sections); // runtime/dotr_state.cpp: the port's save-state section                                    // a game frame ended (the driver's vblank handler)
 } // namespace dotr
