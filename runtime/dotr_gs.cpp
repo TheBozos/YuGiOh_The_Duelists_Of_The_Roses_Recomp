@@ -87,6 +87,10 @@ namespace dotr::gs
             Material material;
             // The open batch's texels are held to one sprite's (holdToSprite); inSprite while its triangles go in.
             bool spriteHeld = false, inSprite = false;
+            // The last triangle of a triangle list, for a second one making a rectangle with it (rectangleOf): the
+            // triangle count after it and its batch (batchSerial: each batch opened).
+            GsVertex lastTriangle[3] = {};
+            uint64_t lastTriangleAt = ~0ull, lastTriangleBatch = 0, batchSerial = 0;
             // TEST's AFAIL FB_ONLY / RGB_ONLY: the pixels the alpha test fails still write their colour (only Z is kept).
             // A batch that writes Z draws its colour without the test, then its depth alone with the test.
             bool depthPass = false;
@@ -140,8 +144,9 @@ namespace dotr::gs
             Gs &gs = g_gs;
             // DOTR_GS_TRACE: every batch closed (kept, skipped, or empty: TEX0 set, no vertices).
             if (gs.batchOpen && trace())
-                std::printf("[dotr:gs] batch %s: tex0 %016llx frame %016llx, %zu vertices\n", gs.batch.empty() ? "empty" : gs.skip ? "skipped" : "kept",
-                            (unsigned long long)gs.material.tex0, (unsigned long long)gs.batchKey[8], gs.batch.size());
+                std::printf("[dotr:gs] batch %s: tex0 %016llx frame %016llx prim %llx, %zu vertices\n", gs.batch.empty() ? "empty" : gs.skip ? "skipped" : "kept",
+                            (unsigned long long)gs.material.tex0, (unsigned long long)gs.batchKey[8], (unsigned long long)gs.prim,
+                            gs.batch.size());
             if (gs.batchOpen && !gs.batch.empty() && !gs.skip)
             {
                 PendingDraw d{{gs.clip[0], gs.clip[1], gs.clip[2], gs.clip[3]}, gs.material, std::move(gs.batch), gs.texture,
@@ -258,6 +263,7 @@ namespace dotr::gs
             flush();
             std::copy(key, key + 11, gs.batchKey);
             gs.batchOpen = true;
+            ++gs.batchSerial;
             gs.skip = false;
             Material m;
             const bool tme = (attr >> 4) & 1, fge = (attr >> 5) & 1, abe = (attr >> 6) & 1;
@@ -438,9 +444,17 @@ namespace dotr::gs
             // its centre (x + 0.5). The game's sprites start their UVs half a texel in (the portraits at u 40.5 for texels
             // 40..47): read at the centre they took the next texel, and magnified the last row and column read past the
             // picture into its neighbour in the texture (thin lines along the HUD's portraits, boxes and map frame).
+            // Not at the screen's left or top edge or past it: there the move left the window's first column and row
+            // uncovered (at 960 x 720 their centres are a third of a GS pixel in, short of the half), the 3D behind or the
+            // clear showing through a black band. Neighbouring sprites move together, so only those edges need it. Sprites
+            // (and rectangles drawn as triangles: inSprite) only: a 3D triangle across the edge would be skewed.
             const float corner = pixelCorner() ? 0.5f : 0.0f;
-            v.x = g.x - static_cast<float>(gs.xyoffset[c] & 0xffff) / 16.0f + corner;
-            v.y = g.y - static_cast<float>((gs.xyoffset[c] >> 32) & 0xffff) / 16.0f + corner;
+            v.x = g.x - static_cast<float>(gs.xyoffset[c] & 0xffff) / 16.0f;
+            v.y = g.y - static_cast<float>((gs.xyoffset[c] >> 32) & 0xffff) / 16.0f;
+            if (v.x > 0.0f || !gs.inSprite)
+                v.x += corner;
+            if (v.y > 0.0f || !gs.inSprite)
+                v.y += corner;
             if (gs.toTarget) // the buffer's pixels over the screen's space (the renderer maps it onto the image)
             {
                 v.x *= s.width / gs.targetW;
@@ -509,11 +523,14 @@ namespace dotr::gs
             Material &m = gs.material;
             const int c = context();
             const uint32_t wms = gs.clamp[c] & 3u, wmt = (gs.clamp[c] >> 2) & 3u;
-            if (!pixelCorner() || !m.textured || m.fromFrame || m.sampleTarget || !gs.texture || wms >= 2 || wmt >= 2)
+            // The text's buffer too (sampleText: its image, u and v over the buffer's drawn rectangle): a message box's
+            // line magnified read the row under it, the next line's tops (a dotted line under the text).
+            if (!pixelCorner() || !m.textured || (m.fromFrame && !gs.sampleText) || m.sampleTarget ||
+                (!gs.texture && !gs.sampleText) || wms >= 2 || wmt >= 2)
                 return; // (REGION_CLAMP / REPEAT: their own bounds)
             const Vertex va = toVertex(a), vb = toVertex(b);
-            const float tw = static_cast<float>(1u << ((gs.tex0[c] >> 26) & 15u));
-            const float th = static_cast<float>(1u << ((gs.tex0[c] >> 30) & 15u));
+            const float tw = gs.sampleText ? gs.textW : static_cast<float>(1u << ((gs.tex0[c] >> 26) & 15u));
+            const float th = gs.sampleText ? gs.textH : static_cast<float>(1u << ((gs.tex0[c] >> 30) & 15u));
             // The rectangle along one axis: p0 at the sprite's left (top), p1 at its right (bottom), normalized; its texels'
             // centres.
             auto rectangle = [](float p0, float p1, float size, float &lo, float &hi)
@@ -545,6 +562,90 @@ namespace dotr::gs
             gs.spriteHeld = true;
         }
 
+        // Two triangles of a list making one axis-aligned rectangle: four corners (two shared), two x and two y, and if
+        // textured, the texture coordinate following x along u and y along v (a sprite drawn as triangles). Its top-left and
+        // bottom-right corners, as a sprite's two would be.
+        bool rectangleOf(const GsVertex (&p)[3], const GsVertex (&n)[3], GsVertex &tl, GsVertex &br)
+        {
+            const bool textured = g_gs.material.textured; // (untextured: the corners alone, the black bands)
+            const bool fst = (attributes() >> 8) & 1;
+            auto tu = [fst](const GsVertex &g) { return fst ? g.u : g.s / (g.q != 0.0f ? g.q : 1.0f); };
+            auto tv = [fst](const GsVertex &g) { return fst ? g.v : g.t / (g.q != 0.0f ? g.q : 1.0f); };
+            const GsVertex *all[6] = {&p[0], &p[1], &p[2], &n[0], &n[1], &n[2]};
+            const GsVertex *corners[4];
+            int count = 0;
+            for (const GsVertex *g : all)
+            {
+                bool seen = false;
+                for (int i = 0; i < count; ++i)
+                    seen |= corners[i]->x == g->x && corners[i]->y == g->y;
+                if (!seen)
+                {
+                    if (count == 4)
+                        return false;
+                    corners[count++] = g;
+                }
+            }
+            if (count != 4)
+                return false;
+            float x0 = corners[0]->x, x1 = x0, y0 = corners[0]->y, y1 = y0;
+            for (const GsVertex *g : corners)
+                x0 = std::min(x0, g->x), x1 = std::max(x1, g->x), y0 = std::min(y0, g->y), y1 = std::max(y1, g->y);
+            if (x0 == x1 || y0 == y1)
+                return false;
+            const GsVertex *top = nullptr, *bottom = nullptr;
+            for (const GsVertex *g : corners)
+            {
+                if ((g->x != x0 && g->x != x1) || (g->y != y0 && g->y != y1))
+                    return false;
+                if (textured && !fst && g->q != corners[0]->q)
+                    return false;
+                // every corner on the left shares the left's u, on the top the top's v (and so on)
+                for (const GsVertex *h : corners)
+                    if (textured && ((h->x == g->x && tu(*h) != tu(*g)) || (h->y == g->y && tv(*h) != tv(*g))))
+                        return false;
+                if (g->x == x0 && g->y == y0)
+                    top = g;
+                if (g->x == x1 && g->y == y1)
+                    bottom = g;
+            }
+            if (!top || !bottom)
+                return false;
+            tl = *top;
+            br = *bottom;
+            return true;
+        }
+
+        // A triangle of a list, strip or fan. Two in a row making one axis-aligned rectangle, its texels too, in the same
+        // batch: a sprite drawn as triangles (the message boxes' lines: a strip of four), held to its texels as a sprite is
+        // (holdToSprite; unheld, the line magnified read the row under it, the next line's tops: a dotted line under the
+        // text). The first is taken back out of the batch and both go in held.
+        void pairedTriangle(const GsVertex &a, const GsVertex &b, const GsVertex &c)
+        {
+            Gs &gs = g_gs;
+            const GsVertex t[3] = {a, b, c};
+            GsVertex tl, br;
+            openBatch(); // (a new batch: the first triangle is not in it)
+            if (gs.lastTriangleAt == gs.triangles && gs.lastTriangleBatch == gs.batchSerial && gs.batch.size() >= 3 &&
+                rectangleOf(gs.lastTriangle, t, tl, br))
+            {
+                gs.batch.resize(gs.batch.size() - 3);
+                gs.triangles -= 1;
+                const GsVertex first[3] = {gs.lastTriangle[0], gs.lastTriangle[1], gs.lastTriangle[2]};
+                gs.inSprite = true;
+                holdToSprite(tl, br);
+                triangle(first[0], first[1], first[2]);
+                triangle(t[0], t[1], t[2]);
+                gs.inSprite = false;
+                gs.lastTriangleAt = ~0ull;
+                return;
+            }
+            triangle(t[0], t[1], t[2]);
+            std::copy(t, t + 3, gs.lastTriangle);
+            gs.lastTriangleAt = gs.triangles;
+            gs.lastTriangleBatch = gs.batchSerial;
+        }
+
         // A vertex kick (XYZ2 / XYZF2; adc: XYZ3 / XYZF3, queued with no draw): the primitive assembled as the GS does.
         void kickVertex(uint32_t x, uint32_t y, uint32_t z, uint32_t fog, bool adc)
         {
@@ -564,7 +665,7 @@ namespace dotr::gs
                         GsVertex a = gs.queue[0], b = gs.queue[1];
                         if (flat)
                             a.rgba = b.rgba = v.rgba;
-                        triangle(a, b, gs.queue[2]);
+                        pairedTriangle(a, b, gs.queue[2]);
                     }
                     gs.queued = 0;
                 }
@@ -582,7 +683,7 @@ namespace dotr::gs
                     GsVertex a = gs.queue[0], b = gs.queue[1];
                     if (flat)
                         a.rgba = b.rgba = v.rgba;
-                    triangle(a, b, gs.queue[2]);
+                    pairedTriangle(a, b, gs.queue[2]);
                 }
                 break;
             case 5: // fan
@@ -597,7 +698,7 @@ namespace dotr::gs
                     GsVertex a = gs.queue[0], b = gs.queue[1];
                     if (flat)
                         a.rgba = b.rgba = v.rgba;
-                    triangle(a, b, gs.queue[2]);
+                    pairedTriangle(a, b, gs.queue[2]);
                 }
                 break;
             case 6: // sprite: two corners
@@ -1094,6 +1195,9 @@ namespace dotr::gs
                             d.texture ? d.texture->height : 0,
                             (unsigned long long)(d.texture && !d.texture->rgba.empty() ? alpha / d.texture->rgba.size() : 0));
                 static const bool verts = std::getenv("DOTR_DRAW_VERTS") != nullptr;
+                if (verts && m.uvBounds[2] > m.uvBounds[0])
+                    std::printf("[dotr:draw]   held to uv %.4f,%.4f-%.4f,%.4f\n", m.uvBounds[0], m.uvBounds[1], m.uvBounds[2],
+                                m.uvBounds[3]);
                 if (verts)
                     for (const Vertex &v : d.vertices)
                         std::printf("[dotr:draw]   (%.2f, %.2f, %.0f) uv %.4f %.4f q %.3f rgba %08x\n", v.x, v.y, v.z, v.u, v.v, v.q, v.rgba);

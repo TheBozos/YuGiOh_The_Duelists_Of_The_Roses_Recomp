@@ -349,6 +349,27 @@ data memory at each MSCAL (`call_<n>_k<kicks>.bin`) and XGKICK (`kick_<n>_<qword
 --pine-poke-at FRAME` writes guest RAM once. A first PCSX2 dump run (hardware renderer, every draw's frame buffer
 saved) ended in a Windows bugcheck (0x1000007E); the software renderer with textures and draw info only was fine.
 
+### Marks under the text, the first column and row (fixed 2026-12-04)
+
+Seen in the released 0.1.0 (960 x 720 window): a dotted line under each line of the message boxes, marks between the
+words and a bar after the last one, a thin line above the portrait's frame, and the window's first column and row
+showing the 3D (or the clear) through the black bands. PCSX2 shows none of them.
+
+- The message text is a PSMT4 texture at TBP 0x2340 (640 wide, 1024 x 512), each line 22 texel rows (22..43 for the
+  first, half a texel in: v 22.5..44.5); the next line starts at row 44. Each line is drawn as a **four-vertex triangle
+  strip** (PRIM 0x15c), not a sprite, so `holdToSprite` never held it to its rows: magnified 1.6 times, its last
+  window rows read row 44. `pairedTriangle` now takes two triangles in a row (list, strip or fan) that make one
+  axis-aligned rectangle, its texture coordinates following x and y, and holds them as a sprite. The line above the
+  portrait went with it.
+- The pixel-corner move (+0.5 GS pixel, `toVertex`) left the window's column and row 0 uncovered at 960 x 720 (their
+  centres are a third of a GS pixel in). Sprites and those rectangles (`inSprite`) at or past the screen's left or top
+  edge are not moved there; 3D triangles still are (moving only some of their corners would skew them).
+- Checked against the published build over the first route (menu, story, name entry, Simon, the duel at 7700, 9000,
+  11,900): besides the text, column 0 and row 0, the differences are sub-texel (the title's logo tiles, a filtered
+  background: mean 3 levels).
+- `DOTR_GS_TRACE` prints the PRIM register at each batch's close (the next primitive's, the one that closed it);
+  `DOTR_DRAW_VERTS` prints the batch's held UV rectangle.
+
 ## Stages
 
 1. Extract the disc (`scripts/extract_iso.sh`), check the executable. Done read-only; SHA-1 verified.

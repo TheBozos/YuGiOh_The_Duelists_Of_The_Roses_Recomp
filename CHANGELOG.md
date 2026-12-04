@@ -4,6 +4,10 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- Marks under the message boxes' text, between its words and after its last word, and a thin line above the portraits.
+- The picture's first column and row, which showed the scene through the black bands.
+
 ## [0.1.0] - 2026-12-04
 
 The first release: Yu-Gi-Oh! The Duelists of the Roses (USA, SLUS-20515) as a native PC game, built on your PC from your own disc by **Duelists Launcher**. Nothing of the game is in the download.
