@@ -232,6 +232,40 @@ words, his duel from about frame 68,100 (wasteland terrain), won the same way (t
 address in this duel), the slot machine, the map again: 2 WIN 0 LOSS. 72,000 frames, about 21 minutes. Played by hand (START to end turns, CROSS), the duel ran
 past turn 5 with no LP lost on either side: our hand and attacks need a real strategy, which the bot does not have.
 
+## The campaign bot: to the end of the game (2026-12-04)
+
+`runtime/dotr_bot.cpp` (`DOTR_BOT=1`, a test tool, off otherwise) is a pad input that plays the campaign from the map
+on, reading the game's RAM:
+
+| Address | Size | What |
+|---|---|---|
+| 0x299ed4 | byte | the map place the cursor is on (it stays on the last one when the cursor leaves it) |
+| 0x299ed6 | byte | that place's index into the place names (pointers at 0x29aef0, names at 0x30f133: Brest 0, Milford Haven 1, Chester 2, Lancashire 3, Newcastle 4, Towton 5, St Albans 6, Bosworth 7, Tewkesbury 8, Exeter 9, Isle of Man 10, Stonehenge 11, Windsor 12, London 13, Canterbury 14, Dover 15, Strait of Dover 16, Boulogne 17, Amiens 18, Paris 19, Le Mans 20, Rennes 21) |
+| 0x299e52 | u16[] | a duel won (1), by duel id |
+| 0x299e4e | u16 | the wins count |
+| 0x32a3a0, 0x32a3a8 | float | the map cursor's x and z (copies: writing them does not move it) |
+| 0x317b1a | u16 | the enemy's life points in a duel |
+| 0x33f576 | u16 | our deck's cost (DC): a duelist refuses a deck over his limit ("Exceeded DC Level!": the Necromancer's 795 against the starting deck's 822) |
+
+Two modes. Advance: a 40-frame cycle of CROSS (words, menus), SQUARE / TRIANGLE / CIRCLE (the slot machine's reels),
+and two short d-pad probes (right, then left just before CROSS): when the map cursor moves the way it was pushed, and
+only that way, the map is up. Map: the cursor sweeps a square spiral out from where it is until it comes onto a place
+whose duel is not won and was not tried, then CROSS. A place that gave no win (one that only talks, or not open yet)
+is not tried again until the next win. The game reads the pad every other frame (30 a second): the bot's phases are
+frame ranges. When no new place comes under the cursor for 4,000 frames, the story has gone on by itself (Seto's
+scene at Stonehenge after 10 wins): back to advancing. Test cheats: `DOTR_BOT_WIN=1` holds the enemy LP at 0 (every
+duel won at once, the win counts), `DOTR_BOT_DC=<n>` holds the deck cost. `DOTR_BOT_FROM=<frame>` starts it after a
+pad script. Fast forward (`PS2X_FAST_FORWARD=0 PS2X_FAST_FORWARD_AT=<from>-<to>`, about 85–120 game frames a second
+hidden) gives the same results.
+
+The Lancastrian campaign as the bot played it: Weevil (Chester), Keith (Towton), Pegasus (Lancashire), Ishtar (Isle
+of Man), Newcastle, Rex (Tewkesbury), the Necromancer (Exeter, with the DC cheat), duel 10, then duel 1: Seto (10 wins,
+"Obtained a Rose Card"), his scene at Stonehenge, and the last duel, id 20 (11 wins: about frame 133,300 in the scripted run, 194,600 in the first one, which lost time stuck on the map). (The bot
+logs duel ids, the byte at 0x299ed4, not place names.) The game then saves to
+the memory card, plays the ending movie (`EDMV_A5.PSS`) and the credits, and returns to the title screen (the credits about
+frames 136,000-140,000, the title by 144,000 in the scripted run). Continue on the title menu loads that save: the post-game scene at Stonehenge (Seto and Simon, the two
+roses). `scripts/route_campaign_end.sh` plays it all from boot, with the memory card in a folder.
+
 ## Comparisons
 
 PCSX2 is installed on this machine and the other ports compare against it (DC, Onimusha, TMB). It opens a window:

@@ -37,9 +37,10 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Title screen and main menu (VU1 meshes, text) | 🟡 |
 | Route bot: boot through the first duel (the practice duel, to its end), headless (`scripts/route_first_duel.sh`) | ✅ |
 | Route bot: into the campaign, its first two duels (Weevil Underwood, Keith) won with a test cheat, back on the map (`scripts/route_campaign_first.sh`) | ✅ |
-| Gameplay (dueling, the campaign) | 🟡 |
+| Route bot: the whole campaign to the ending movie, the credits and the save, headless, duels won with test cheats (`scripts/route_campaign_end.sh`) | ✅ |
+| Gameplay (dueling, the campaign); the stages' sky is missing (see the notes) | 🟡 |
 | Save states (command line and window) | ✅ |
-| Memory-card saves | ⏳ |
+| Memory-card saves (the save after the ending written to a card folder, Continue loads it) | ✅ |
 | Linux build | ⏳ |
 
 ## Building
