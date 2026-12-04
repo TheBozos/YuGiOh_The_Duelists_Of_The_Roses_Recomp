@@ -237,6 +237,32 @@ past turn 5 with no LP lost on either side: our hand and attacks need a real str
 PCSX2 is installed on this machine and the other ports compare against it (DC, Onimusha, TMB). It opens a window:
 announce it first, keep it short.
 
+`tools/pcsx2/` (from Call_Of_Duty_World_At_War_Recomp, which took it from the BOFDQ and Shinobido ports) boots the
+disc in PCSX2 from its own data folder (`DOTR_PCSX2_DATA`: BIOS and settings, Pad 1 on a ViGEm virtual pad hidden by
+HidHide, PINE on slot 28015), presses a pad script once PCSX2's picture matches one of the port's captures, captures
+the window with PrintWindow, and (`--pine-watch ADDR:LEN,...`, `--pine-from FRAME`) reads guest RAM through PINE at
+each capture. `compare.py` pairs the two sets of pictures by content.
+
+The opening matches (title, logos, the Simon scene's words: mean difference 2–10) except the stage's sky.
+
+### The missing sky (open)
+
+At Stonehenge (Simon's scene, the name entry behind it, Seto's scene later) PCSX2 shows a purple cloud plane above the
+horizon with dark hills; the port shows black there, and the ground ends in a disc. What is known:
+
+- The sky is one VU1 batch of the stage model (`tex0 2014600665322340`, 512x512, 288 vertices), drawn after the
+  terrain strips with the same matrix (VU1 0x4–0xa, uploaded once for the model). Its input vertices (V3-16: UV,
+  normal, position) all have position y = 0, and the camera in that matrix sits at y = 0 too: the batch projects to
+  one line (y = 2077.44 in GS units), the port's output is exactly the matrix applied (checked by hand).
+- PCSX2's RAM holds the same vertices (0x1158c58, 0x1152aee) and, at the same moment, the same matrix in the VIF
+  packet (0x600ab0, equal to the last bits).
+- Ruled out: STROW/STMOD offsets (none in the stream), V3 unpacks' W (the console's "next element" tried: no
+  change), a second matrix (none uploaded), privileged display registers (none written in the scene).
+
+So the same inputs give a sky in PCSX2: what makes it (a VU1 path the port's translation does differently, or a
+GS/display feature) is still to find. `DOTR_VU1_DUMP=<dir>` writes VU1's data memory at each MSCAL
+(`call_<n>_k<kicks>.bin`, its input) and XGKICK (`kick_<n>_<qword>.bin`) for the first 200 kicks.
+
 ## Stages
 
 1. Extract the disc (`scripts/extract_iso.sh`), check the executable. Done read-only; SHA-1 verified.

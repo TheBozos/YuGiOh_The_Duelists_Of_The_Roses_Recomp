@@ -81,6 +81,19 @@ namespace dotr::vu1
             if (!g_sink)
                 return;
             uint32_t at = qword & 0x3ffu;
+            // DOTR_VU1_DUMP=<dir>: VU1's data memory at each of the first 200 kicks (kick_<n>_<qword>.bin): what a
+            // packet was made from.
+            static const char *dumpDir = std::getenv("DOTR_VU1_DUMP");
+            if (dumpDir && g_kicks <= 200)
+            {
+                char path[512];
+                std::snprintf(path, sizeof path, "%s/kick_%03llu_%03x.bin", dumpDir, (unsigned long long)g_kicks, at);
+                if (FILE *f = std::fopen(path, "wb"))
+                {
+                    std::fwrite(io.mem, 1, 16384, f);
+                    std::fclose(f);
+                }
+            }
             for (int packets = 0; packets < 64; ++packets)
             {
                 uint64_t tag[2];
@@ -117,6 +130,19 @@ namespace dotr::vu1
             {
                 ++g_unknown;
                 return;
+            }
+            // (DOTR_VU1_DUMP: the data memory before the program too, as call_<n>.bin: its input)
+            static const char *dumpDir = std::getenv("DOTR_VU1_DUMP");
+            if (dumpDir && g_kicks <= 200)
+            {
+                char path[512];
+                std::snprintf(path, sizeof path, "%s/call_%03llu_k%03llu.bin", dumpDir, (unsigned long long)g_calls,
+                              (unsigned long long)g_kicks);
+                if (FILE *f = std::fopen(path, "wb"))
+                {
+                    std::fwrite(g_vu.mem.data(), 1, 16384, f);
+                    std::fclose(f);
+                }
             }
             Vu1Io io;
             io.mem = g_vu.mem.data();
@@ -178,8 +204,10 @@ namespace dotr::vu1
                     for (uint32_t f = 0; f < 4; ++f)
                     {
                         const size_t at = first + (vn == 0 ? 0u : f <= vn ? f : f % fields);
-                        uint32_t v;
-                        if (vl == 0)
+                        uint32_t v = 0;
+                        if ((at + 1) * (4u >> vl) > words * 4u)
+                            ; // (past the data: nothing to read)
+                        else if (vl == 0)
                             std::memcpy(&v, bytes + at * 4, 4);
                         else if (vl == 1)
                         {

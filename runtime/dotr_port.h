@@ -17,6 +17,8 @@ namespace dotr
     void installMovie(bozo::port::Registry &registry);
     void installAudio(bozo::libs::Libraries &libraries); // runtime/dotr_audio.cpp: the compiled sound driver
     void cheatsFrame(uint64_t frame, uint8_t *ram); // runtime/dotr_cheats.cpp: DOTR_POKE, DOTR_DUMP_AT
+    // runtime/dotr_bot.cpp: DOTR_BOT=1, the campaign bot as player 1's pad (inner: the input it replaces), else inner
+    bozo::libs::PadInput *installBot(bozo::libs::PadInput *inner, uint8_t *ram);
     void audioFrame();
     void audioState(bozo::state::Archive &a); // save states (runtime/dotr_audio.cpp)
     std::string audioUnsaveable();

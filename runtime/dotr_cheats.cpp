@@ -2,6 +2,7 @@
 //
 //   DOTR_POKE=<addr>=<value>[/<bytes>][@<first>[-<last>]],...   writes value (hex; 1, 2 or 4 bytes, default 4) into the
 //       game's RAM at each frame end, in the frame range given (default every frame). Example: 0x1234=0x10/2@5000-6000
+//   DOTR_POKE_FILE=<file>   more pokes, in the same form, one or more a line (for long lists: a sweep of positions)
 //   DOTR_DUMP_AT=<frame>,...   the whole 32 MB of RAM into DOTR_DUMP_DIR (default .) as ram_<frame>.bin, to find
 //       where the game keeps a value (two dumps where it differs on screen)
 #include "dotr_port.h"
@@ -10,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -50,9 +52,27 @@ namespace dotr
                 if (*end != ',')
                     break;
             }
-            for (const Poke &p : out)
-                std::printf("[dotr:cheat] poke %06x = %x (%u bytes), frames %llu..%llu\n", p.address, p.value, p.bytes,
-                            static_cast<unsigned long long>(p.first), static_cast<unsigned long long>(p.last));
+            return out;
+        }
+
+        std::vector<Poke> allPokes()
+        {
+            std::vector<Poke> out = parsePokes(std::getenv("DOTR_POKE"));
+            if (const char *path = std::getenv("DOTR_POKE_FILE"))
+            {
+                std::ifstream in(path);
+                for (std::string line; std::getline(in, line);)
+                {
+                    const std::vector<Poke> more = parsePokes(line.c_str());
+                    out.insert(out.end(), more.begin(), more.end());
+                }
+            }
+            if (out.size() > 32)
+                std::printf("[dotr:cheat] %zu pokes\n", out.size());
+            else
+                for (const Poke &p : out)
+                    std::printf("[dotr:cheat] poke %06x = %x (%u bytes), frames %llu..%llu\n", p.address, p.value,
+                                p.bytes, static_cast<unsigned long long>(p.first), static_cast<unsigned long long>(p.last));
             return out;
         }
 
@@ -67,7 +87,7 @@ namespace dotr
 
     void cheatsFrame(uint64_t frame, uint8_t *ram)
     {
-        static const std::vector<Poke> pokes = parsePokes(std::getenv("DOTR_POKE"));
+        static const std::vector<Poke> pokes = allPokes();
         static const std::vector<uint64_t> dumps = parseFrames(std::getenv("DOTR_DUMP_AT"));
         for (const Poke &p : pokes)
             if (frame >= p.first && frame <= p.last)

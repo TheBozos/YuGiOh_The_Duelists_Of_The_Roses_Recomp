@@ -189,6 +189,7 @@ int main(int argc, char **argv)
     if (window && options.padScript.empty())
         host.libraries().pad.input = &devices;
 #endif
+    host.libraries().pad.input = dotr::installBot(host.libraries().pad.input, d.runtime().memory.ram());
     host.onAudio = [&](uint64_t, const int16_t *pcm, size_t count)
     {
         if (recording.isOpen())
