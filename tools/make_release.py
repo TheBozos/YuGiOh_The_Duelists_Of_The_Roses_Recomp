@@ -429,6 +429,9 @@ class Release:
              os.path.join(self.source, 'cmake', 'bozo_engine_fetch.cmake')])
         if not os.path.isfile(os.path.join(self.source, ENGINE_DIR, '.release')):
             raise ReleaseError('BozoEngine %s was not fetched into source/%s' % (self.engine_version, ENGINE_DIR))
+        # The engine's docs are not built from; its development notes name the machine it was made on (paths, the
+        # author's address). The release leaves them out (the engine's own repository has them).
+        rmtree(os.path.join(self.source, ENGINE_DIR, 'docs'))
         # The list of the source's files: dotr_build removes the ones a newer release unzipped over this one no longer
         # has (CMake globs runtime/*.cpp: a deleted file left behind would still be compiled).
         files = sorted(os.path.relpath(os.path.join(d, n), self.source).replace('\\', '/')
@@ -1235,6 +1238,8 @@ def verify_zip(path, top=TOP):
                 problems.append('%s: retired runtime in a BozoEngine-only release' % n)
             if rel.startswith('source/') and ('/__pycache__/' in n or n.endswith('.pyc')):
                 problems.append('%s: Python bytecode (it carries the paths of the machine that made it)' % n)
+            if rel.startswith('source/' + ENGINE_DIR + '/docs/'):
+                problems.append('%s: the engine\'s development notes (they name the machine they were written on)' % n)
             if n.endswith('/'):
                 if game_name(rel):
                     problems.append('%s: a generated / game folder' % n)
