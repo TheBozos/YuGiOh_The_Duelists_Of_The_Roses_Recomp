@@ -36,8 +36,10 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Sound: Konami's driver compiled, libspu2 on native libsd; title music plays and sounds right (sound effects not yet checked) | 🟡 |
 | Title screen and main menu (VU1 meshes, text) | 🟡 |
 | Route bot: boot through the first duel (the practice duel, to its end), headless (`scripts/route_first_duel.sh`) | ✅ |
+| Route bot: into the campaign, its first duel (Weevil Underwood) won with a test cheat, back on the map (`scripts/route_campaign_first.sh`) | ✅ |
 | Gameplay (dueling, the campaign) | 🟡 |
-| Save states, memory-card saves | ⏳ |
+| Save states (command line and window) | ✅ |
+| Memory-card saves | ⏳ |
 | Linux build | ⏳ |
 
 ## Building

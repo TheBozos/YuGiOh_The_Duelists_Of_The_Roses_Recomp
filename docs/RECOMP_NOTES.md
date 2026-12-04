@@ -202,7 +202,33 @@ Seen on the way, drawn right: the story's portraits over the clouds, Stonehenge 
 board, the monsters' models, card art and the card details panel. Seen and not yet looked into: a few frames during the
 lessons that are black or one large cyan and purple triangle (transitions between the field and a card's close-up).
 
-Save states: `--save-state` with `--hidden` (the window build) writes nothing yet; each run starts from boot.
+## Save states and test cheats (2026-12-04)
+
+Save states work, from the command line (`--save-state FILE --save-state-at N`, `--load-state FILE`, also with
+`--hidden`) and from the window. The engine saves the EE, the IOP, memory and the libraries; the port adds a section
+"dotr" (`runtime/dotr_state.cpp`): the sound (the SPU2 and Konami's driver), the texture cache's state (TEXA, the CLUT
+buffer address and its slots: without them, portraits load with grey boxes behind them), VU1, and the GS writer's
+registers, its pending VIF1 kick and the GIF paths. A save waits while a movie plays: the game links no
+`sceMpegDelete`, so the port releases the decoder itself when the movie's caller returns (`sceGsSyncV` called from
+0x1a84b8). A run loaded from a state draws the same frames as the run from boot.
+
+Test cheats (`runtime/dotr_cheats.cpp`, off unless asked for): `DOTR_POKE=addr=value[/bytes][@first[-last]],...` writes
+into RAM at each frame's end; `DOTR_DUMP_AT=frame,...` dumps the 32 MB into `DOTR_DUMP_DIR`, to diff two dumps.
+
+Found that way, in a duel: the enemy's life points are a 16-bit word at 0x317b1a (4000, 0x0fa0, at the start), with
+the enemy's deck count at 0x317a10 (40 at the start). `DOTR_POKE=317b1a=0/2@<from>-<to>` during a duel ends it: YOU
+WIN, as if the LP had run out, and the win counts (the map shows 1 WIN).
+
+## Route bot: the campaign's first duel (2026-12-04)
+
+`scripts/route_campaign_first.sh` goes on from the practice duel: Simon's words, "Select initial deck" (START at frame
+51,600: that menu, too, ignores CROSS), the story to the choice of side (CROSS every 40 frames to about frame 56,700), "Side with Lancastrians" (CROSS and START alternately
+every 20 frames: START at the wrong moment opens the deck builder), the campaign map at about 61,800, UP then CROSS:
+Chester, Weevil Underwood's words, and the duel from about frame 64,200 (forest terrain; our deck leader Fairy King
+Truesdale). The win is the cheat above: enemy LP to 0 from frame 64,405, YOU WIN at about 64,650. After the duel, the
+Graveyards Slot Machine (its reels stop with SQUARE, TRIANGLE and CIRCLE), then the map again: "Master! Choose a
+destination.", 1 WIN 0 LOSS. 68,000 frames, about 20 minutes. Played by hand (START to end turns, CROSS), the duel ran
+past turn 5 with no LP lost on either side: our hand and attacks need a real strategy, which the bot does not have.
 
 ## Comparisons
 
