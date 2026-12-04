@@ -33,8 +33,8 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Port build (`dotr-headless`, `duelists`) linked against BozoEngine | ✅ |
 | Boot, memory-card check, logos | ✅ |
 | Opening movie (native libmpeg, its sound through SDRDRV compiled) | ✅ |
-| Sound: Konami's driver compiled, libspu2 on native libsd; title music plays and sounds right (sound effects not yet checked) | 🟡 |
-| Title screen and main menu (VU1 meshes, text) | 🟡 |
+| Sound: Konami's driver compiled, libspu2 on native libsd; the title music sounds right, the menus' and text's sound effects play on each press (in a recording) | ✅ |
+| Title screen and main menu (VU1 meshes, text), matching PCSX2 | ✅ |
 | Route bot: boot through the first duel (the practice duel, to its end), headless (`scripts/route_first_duel.sh`) | ✅ |
 | Route bot: into the campaign, its first two duels (Weevil Underwood, Keith) won with a test cheat, back on the map (`scripts/route_campaign_first.sh`) | ✅ |
 | Route bot: the whole campaign to the ending movie, the credits and the save, headless, duels won with test cheats (`scripts/route_campaign_end.sh`) | ✅ |

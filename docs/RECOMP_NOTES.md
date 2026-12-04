@@ -121,7 +121,12 @@ through the module loader; the game binds 0x05730601 itself.
   (`SpuWrite` 0x65b20 bytes to 0xd2800) and the BGM stream (`BGM/0002.pcm`, AutoDMA from 0x92000, 0x40000 bytes,
   loop) run, and `SpuSetKeyOnWithAttr` plays notes. The recording is silent to about 6 s, then music (spectral
   flatness 0.1..0.15, harmonic peaks, L/R correlation 0.89) with 12 clipped samples in 14 s.
-- Listened to (2026-12-03): the title music sounds right (pitch, tempo, volume). To check: sound effects in menus.
+- Listened to (2026-12-03): the title music sounds right (pitch, tempo, volume).
+- Sound effects (2026-12-04, measured, not listened to): through the menus and the story text (the first route's pad
+  script, `--wav`, to frame 12,000) KCEJEAST keys voices with `SpuSetKeyOnWithAttr` (52 by frame 7200, beside the
+  BGM's AutoDMA stream). In the recording each press is followed, 14-18 frames later, by a burst of sound (the
+  frame's energy 5-10 times the frames before; the menu's confirm sound lasts about 20 frames, the text's blip 2),
+  and the frames between presses stay quiet. `--mute` turns the sound off entirely: the WAV is then empty.
 - `DOTR_TRACE_SPU=1` (or 2, more) prints the bound calls.
 
 ## Other subsystems (first look)
@@ -298,6 +303,10 @@ boots `--hidden --frames 2000` into the opening movie and ends at the frame limi
 A kit made from the pins (441 MB) and a release zip made with it (140 MB, `--verify-zip` clean): unzipped, the
 launcher's `--self-check` refuses a file of zeros and accepts the disc; the kit's Python and toolchain build the game
 from the disc in 518 s (the static FFmpeg: no DLL beside `duelists.exe`), which boots the same way.
+The pinned engine release's `docs/` (development notes naming the machine they were written on) are left out of the
+zip, and `--verify-zip` refuses them; the build never reads them. The zip remade so (138 MB) scans clean.
+Not checked: the launcher's window (never opened), the release workflow, `--with-sources`, the .bin/.cue path, the
+update flow, a played session's cards in `%APPDATA%`.
 
 ## Comparisons
 
@@ -311,6 +320,8 @@ the window with PrintWindow, and (`--pine-watch ADDR:LEN,...`, `--pine-from FRAM
 each capture. `compare.py` pairs the two sets of pictures by content.
 
 The opening matches (title, logos, the Simon scene's words: mean difference 2–10) except the stage's sky.
+The main menu's fade-in matches too (3.5). The menu once settled has no PCSX2 picture yet (PCSX2's script pressed
+earlier); by eye it is right (the four entries, NEW GAME lit, the title dimmed behind).
 
 ### The missing sky (fixed 2026-12-04: two VU1 translation bugs)
 
