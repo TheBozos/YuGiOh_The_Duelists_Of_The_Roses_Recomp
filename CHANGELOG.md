@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-04
+
 ### Fixed
 - Marks under the message boxes' text, between its words and after its last word, and a thin line above the portraits.
 - The picture's first column and row, which showed the scene through the black bands.

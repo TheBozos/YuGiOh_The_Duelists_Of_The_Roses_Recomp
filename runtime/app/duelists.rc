@@ -19,8 +19,8 @@ BEGIN
             VALUE "ProductName", "Yu-Gi-Oh! The Duelists of the Roses (YuGiOh_The_Duelists_Of_The_Roses_Recomp, a native PC port)"
             VALUE "InternalName", "duelists"
             VALUE "OriginalFilename", "duelists.exe"
-            VALUE "FileVersion", "0.1.0.0"
-            VALUE "ProductVersion", "0.1.0.0"
+            VALUE "FileVersion", "0.1.1.0"
+            VALUE "ProductVersion", "0.1.1.0"
         END
     END
     BLOCK "VarFileInfo"
