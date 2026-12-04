@@ -279,32 +279,31 @@ each capture. `compare.py` pairs the two sets of pictures by content.
 
 The opening matches (title, logos, the Simon scene's words: mean difference 2–10) except the stage's sky.
 
-### The missing sky (open)
+### The missing sky (fixed 2026-12-04: two VU1 translation bugs)
 
-At Stonehenge (Simon's scene, the name entry behind it, Seto's scene later) PCSX2 shows a textured purple cloud
-panorama above the horizon, with distant hills; the port shows black there. What is known (2026-12-04):
+At Stonehenge (Simon's scene, the name entry behind it, Seto's scene later) PCSX2 showed a purple cloud panorama with
+distant hills; the port showed black, and the ground ended in a disc. The game sends the same frame in both (PCSX2's
+VIF1 list, read through PINE: the same 418 tags, the same CALL and REF targets, the same model bytes). The flat
+512x512 batch first suspected is a ring of ground, flat in PCSX2 too (raised there through PINE, it moved and the
+clouds stayed). PCSX2's per-draw dump (software renderer: `DumpGSData`, `SaveTexture`, `SaveInfo`; its frame numbers
+count the game's 30 frames a second, the Simon scene is near frame 3,700) named the sky: a band of triangle strips
+(TEX0 `2014600621312340`, 256x256 clouds) drawn by VU1's second routine (dispatch 0x1a4, code at 0xd20), the one
+that culls against the view frustum and clips.
 
-- The game sends the same frame in both. Read through PINE in the Simon scene, PCSX2's VIF1 list (0x600000 /
-  0x780000) has the same 418 tags as the port's and the same 137 CALL targets; the vertex data behind it is the same
-  byte for byte.
-- The 512x512 batch suspected first (`tex0 2014600665322340`, 288 vertices, all at y = 0 so projected to one line,
-  y = 2077.9) is not the sky: it is a ring of ground (its texture is grass and a purple path) about 18,000 units
-  out, flat in PCSX2 too. Raised through PINE in PCSX2 (`ring_pokes`: the 174 heights set to 0x1800) it shows as a
-  grey band across the stones while the clouds stay as they were.
-- On the port's side nothing is lost: the frame's DMA list is walked to its END tag; no VU1 call faults or runs
-  untranslated code; no batch is skipped (`DOTR_GS_TRACE=1` lists every batch closed, kept or skipped); no texture is
-  missing; no local GS copy is made (`DOTR_TEX_TRACE=1` lists them); the vertices flagged ADC by VU1's clip test are
-  behind the camera. None of the 12 textures decoded in the scene is clouds.
-- The display is plain: PMODE 0x66 (circuit 2 only, no blending, BGCOLOR 0), as the game's own DISPENV
-  (0x325f78) sets it; no PCRTC compositing.
-- Ruled out before: STROW/STMOD, V3 unpacks' W, a second matrix, privileged register writes.
+- That routine marks a vertex ADC (no triangle) when its clip flags say outside, or when `FSAND vi2, 0x2` (the
+  status S flag) says it is behind the near plane: S from `SUB.z vf31, vf2, vf1` at 0xf08, read at 0xf28. The status
+  flags are seen 4 cycles late, as the MAC flags are; the translation read them at once, the sign of the MADD at 0xf20,
+  and culled nearly every vertex. `tools/dotr_vu1_gen.py` now keeps a status pipe beside the MAC pipe.
+- The triangles that cross the frustum's sides are counted into mem[90]; after its kick the routine branches
+  (`BNE vi1, vi0` at 0x1060, delay slot `vi1 = 0x35c`) to 0x1078, whose `JR vi1` goes to the clipper at 0x1ae0. The
+  pair at 0x1078 is also the delay slot of the E bit at 0x1070, and the translation ended the program there on every
+  path: the clipper never ran. The end is now taken only when the E bit ran (`ending`).
 
-So the sky comes from something the port does not see in that frame. Next: PCSX2's per-draw dump (`DumpGSData`,
-`SaveTexture`, `SaveInfo` for a frame or two, in the private data folder's ini) names the sky's draw, its TEX0 and
-its source. The first try ended in a Windows bugcheck (0x1000007E, a driver's access violation) before any file was
-written; it is not to be run again without asking. `DOTR_VU1_DUMP=<dir>` writes VU1's data memory at each MSCAL
-(`call_<n>_k<kicks>.bin`) and XGKICK (`kick_<n>_<qword>.bin`) for the first 200 kicks;
-`tools/pcsx2/pcsx2_capture.py --pine-poke FILE --pine-poke-at FRAME` writes guest RAM once (`ADDR SIZE VALUE` lines).
+The ground no longer ends in a disc either (the same clipper draws the far ground). `DOTR_VU1_DUMP=<dir>` writes VU1's
+data memory at each MSCAL (`call_<n>_k<kicks>.bin`) and XGKICK (`kick_<n>_<qword>.bin`), the first 200 kicks or
+`DOTR_VU1_DUMP_MAX`; `DOTR_GS_TRACE=1` lists every batch closed; `tools/pcsx2/pcsx2_capture.py --pine-poke FILE
+--pine-poke-at FRAME` writes guest RAM once. A first PCSX2 dump run (hardware renderer, every draw's frame buffer
+saved) ended in a Windows bugcheck (0x1000007E); the software renderer with textures and draw info only was fine.
 
 ## Stages
 

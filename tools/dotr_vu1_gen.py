@@ -14,7 +14,7 @@ pair after an E bit, and EXTRA_ENTRIES (MSCAL targets inside a block, as the run
 XGKICK calls io.kick with the packet's address (runtime/dotr_vu1.cpp turns the packet into draws).
 
 The pair model is tools/dotr_vu0_pairs.py's: in a pair the lower instruction reads its operands before the upper
-writes, Q lands 7 cycles after DIV (13 after RSQRT), FMAND sees the MAC flags 4 pairs back, a branch's next pair is its
+writes, Q lands 7 cycles after DIV (13 after RSQRT), FMAND sees the MAC flags and FSAND the status flags 4 pairs back, a branch's next pair is its
 delay slot. VU1's lower instructions are added here: LQ / LQI / LQD / SQ / SQI / SQD / ILW / ILWR / ISW / ISWR on its
 16 KB data memory, MTIR, XTOP / XITOP, XGKICK, the clip flag tests, and the EFU (ESADD ... EEXP) writing P with its
 latency, read by MFP and waited for by WAITP. Anything else is refused, so a different image cannot be translated
@@ -128,9 +128,12 @@ def lower_vu1(p):
         p.commit.insert(0, "vi[1] = iNext;")
         return True
     if op == 0x16:  # FSAND it, imm12: the status flags and'ed with the value (DOTR tests S, the sign flag)
+        # The status flags, as the MAC flags, are seen 4 cycles after the instruction that sets them: the routine at
+        # 0xd20 reads S at 0xf28 for the near plane test (SUB vf31z at 0xf08), past three MADDs that set it again.
+        # Read at once, the latest MADD's sign culled every vertex there (Stonehenge's sky).
         imm12 = ((w >> 10) & 0x800) | (w & 0x7FF)
         if it:
-            p.lbody.append(f"const uint32_t iNext = ctx->vu0_status & 0x{imm12:x}u;")
+            p.lbody.append(f"const uint32_t iNext = statusSeen & 0x{imm12:x}u;")
             p.commit.insert(0, f"vi[{it}] = iNext;")
         # (as FMAND: the pairs before it take the exact arithmetic, which sets the status flags)
         p.reads_mac = True
@@ -326,11 +329,12 @@ def emit_program(name, mem, labels, lines):
     lines += [f"    uint32_t dotr_vu1_{name}(R5900Context *ctx, Vu1Io &io, uint32_t pc)", "    {",
               "        Vec *vf = ctx->vu0_vf;", "        Vec &acc = ctx->vu0_acc;", "        uint32_t *vi = ctx->vi;",
               "        uint32_t q = ctx->vu0_q_bits, qPending = 0, qReadyAt = 0;", "        bool qWaiting = false;",
-              "        uint32_t cycle = 0, branchTo = 0, next = 0;", "        bool branchSet = false;"]
+              "        uint32_t cycle = 0, branchTo = 0, next = 0;", "        bool branchSet = false, ending = false;"]
     if uses_p:
         lines += ["        uint32_t pBits = ctx->vu0_p_bits, pPending = 0, pReadyAt = 0;", "        bool pWaiting = false;"]
     if uses_mac:
-        lines += ["        uint32_t macPipe[4] = {ctx->vu0_mac, ctx->vu0_mac, ctx->vu0_mac, ctx->vu0_mac};"]
+        lines += ["        uint32_t macPipe[4] = {ctx->vu0_mac, ctx->vu0_mac, ctx->vu0_mac, ctx->vu0_mac};",
+                  "        uint32_t statusPipe[4] = {ctx->vu0_status, ctx->vu0_status, ctx->vu0_status, ctx->vu0_status};"]
     lines += ["        switch (pc)", "        {"]
     for e in entries:
         if e in pairs:
@@ -357,6 +361,7 @@ def emit_program(name, mem, labels, lines):
             lines.append("        if (pWaiting && cycle >= pReadyAt) { pBits = pPending; pWaiting = false; }")
         if p.reads_mac:
             lines.append("        const uint32_t macSeen = macPipe[cycle & 3] & 0xFFFFu;")
+            lines.append("        const uint32_t statusSeen = statusPipe[cycle & 3];")
         for b in p.lbody:
             lines.append("        " + b)
         if p.ubody:
@@ -378,6 +383,7 @@ def emit_program(name, mem, labels, lines):
             lines.append(f"        pPending = pNext; pWaiting = true; pReadyAt = cycle + {p.p_issue};")
         if uses_mac:
             lines.append("        macPipe[cycle & 3] = ctx->vu0_mac;")
+            lines.append("        statusPipe[cycle & 3] = ctx->vu0_status;")
         lines.append("        ++cycle;")
         # This pair is the delay slot of the one before: its branch goes now.
         prev = pairs.get(pc - 8)
@@ -391,9 +397,17 @@ def emit_program(name, mem, labels, lines):
             cond, target = p.branch
             to = target if isinstance(target, str) else f"0x{target:x}u"
             lines.append(f"        branchSet = {cond}; branchTo = {to};" if cond != "true" else f"        branchSet = true; branchTo = {to};")
+        if p.end:
+            lines.append("        ending = true;")
         if pc in finals:
+            # The E bit's delay slot ends the program only when the E bit ran: a branch can land on the slot past it
+            # (0xd20's routine: BNE to 0x1078 when triangles wait for the clipper, whose JR there goes on to 0x1ae0;
+            # falling through, the E bit at 0x1070 ends it). Taken as the end always, every clipped triangle was lost
+            # (Stonehenge's sky).
             to = slot_branch(pc // 8)
-            lines.append(f"        next = 0x{pc + 8 if to is None else to:x}u; goto finish;")
+            lines.append(f"        if (ending) {{ next = 0x{pc + 8 if to is None else to:x}u; goto finish; }}")
+        if pc in finals and pc + 8 not in pairs:
+            lines.append(f"        io.fault = 0x{pc + 8:x}u; next = 0x{pc + 8:x}u; goto finish;")
         elif k + 1 >= len(order) or order[k + 1] != pc + 8:
             if pc + 8 in pairs:
                 lines.append(f"        goto L_{pc + 8:x};")

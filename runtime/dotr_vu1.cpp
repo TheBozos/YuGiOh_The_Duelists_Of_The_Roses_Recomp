@@ -41,6 +41,12 @@ namespace dotr::vu1
         uint64_t g_programGeneration = 0;
         std::set<uint64_t> g_reported;
 
+        uint64_t dumpMax()
+        {
+            static const uint64_t n = [] { const char *e = std::getenv("DOTR_VU1_DUMP_MAX"); return e ? std::strtoull(e, nullptr, 10) : 200ull; }();
+            return n;
+        }
+
         GifSink g_sink = nullptr;
         uint64_t g_calls = 0, g_kicks = 0, g_unknown = 0;
 
@@ -81,10 +87,10 @@ namespace dotr::vu1
             if (!g_sink)
                 return;
             uint32_t at = qword & 0x3ffu;
-            // DOTR_VU1_DUMP=<dir>: VU1's data memory at each of the first 200 kicks (kick_<n>_<qword>.bin): what a
+            // DOTR_VU1_DUMP=<dir>: VU1's data memory at each of the first 200 kicks (DOTR_VU1_DUMP_MAX: another count; kick_<n>_<qword>.bin): what a
             // packet was made from.
             static const char *dumpDir = std::getenv("DOTR_VU1_DUMP");
-            if (dumpDir && g_kicks <= 200)
+            if (dumpDir && g_kicks <= dumpMax())
             {
                 char path[512];
                 std::snprintf(path, sizeof path, "%s/kick_%03llu_%03x.bin", dumpDir, (unsigned long long)g_kicks, at);
@@ -133,7 +139,7 @@ namespace dotr::vu1
             }
             // (DOTR_VU1_DUMP: the data memory before the program too, as call_<n>.bin: its input)
             static const char *dumpDir = std::getenv("DOTR_VU1_DUMP");
-            if (dumpDir && g_kicks <= 200)
+            if (dumpDir && g_kicks <= dumpMax())
             {
                 char path[512];
                 std::snprintf(path, sizeof path, "%s/call_%03llu_k%03llu.bin", dumpDir, (unsigned long long)g_calls,
