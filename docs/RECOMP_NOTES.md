@@ -191,14 +191,16 @@ rotates the ready queue. BozoEngine's native libmpeg (FFmpeg) decodes, with the 
 
 ## Route bot: the first duel (2026-12-04)
 
-`scripts/route_first_duel.sh` plays a pad script from boot to Simon McMooran's practice duel (the game's first duel,
-its tutorial), headless, fresh memory cards, no cheats: START skips the opening movie and opens the menu, NEW GAME, the
-story text (CROSS every 40 frames), the name entry ("A", then START: Edt), Simon's text, "Play a Practice Duel" (that
-menu enters with START), and the tutorial from about frame 7600. 9,200 frames, about 2.5 minutes; it captures six
-checkpoints (main menu, story, name entry, the practice menu, the board twice). Seen on the way, drawn right: the
-story's portraits over the clouds, Stonehenge and Simon, the name entry, the duel board (life points, the deck
-leader Dark Magician, Celtic Guardian summoned, Blue-Eyes White Dragon's model). The story's lines appear as the game
-writes them, a few characters at a time.
+`scripts/route_first_duel.sh` plays a pad script from boot through Simon McMooran's practice duel (the game's first
+duel, its tutorial), headless, fresh memory cards, no cheats: START skips the opening movie and opens the menu, NEW
+GAME, the story text (CROSS every 40 frames), the name entry ("A", then START: Edt), Simon's text, "Play a Practice
+Duel" (that menu enters with START), and the tutorial from about frame 7600. The tutorial is a series of lessons, each
+a short duel of its own (summoning, battles, magic cards, Spellbound, terrains, the deck leader's abilities), all
+driven by CROSS; it ends at about frame 49,000 and Simon talks on (more CROSS: "Select initial deck", the campaign's
+start, at about frame 51,000). 52,600 frames, about 15 minutes; nine checkpoints captured. No cheats were needed.
+Seen on the way, drawn right: the story's portraits over the clouds, Stonehenge and Simon, the name entry, the duel
+board, the monsters' models, card art and the card details panel. Seen and not yet looked into: a few frames during the
+lessons that are black or one large cyan and purple triangle (transitions between the field and a card's close-up).
 
 Save states: `--save-state` with `--hidden` (the window build) writes nothing yet; each run starts from boot.
 

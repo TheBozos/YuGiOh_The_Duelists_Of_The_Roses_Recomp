@@ -35,7 +35,7 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Opening movie (native libmpeg, its sound through SDRDRV compiled) | ✅ |
 | Sound: Konami's driver compiled, libspu2 on native libsd; title music plays and sounds right (sound effects not yet checked) | 🟡 |
 | Title screen and main menu (VU1 meshes, text) | 🟡 |
-| Route bot: boot to the first duel (the practice duel), headless (`scripts/route_first_duel.sh`) | ✅ |
+| Route bot: boot through the first duel (the practice duel, to its end), headless (`scripts/route_first_duel.sh`) | ✅ |
 | Gameplay (dueling, the campaign) | 🟡 |
 | Save states, memory-card saves | ⏳ |
 | Linux build | ⏳ |
