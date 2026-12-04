@@ -282,11 +282,14 @@ def parse_ini(path):
 
 
 def pe_imports_of(path, tools_dir):
+    # No __pycache__ left in the exported source: its .pyc would carry this machine's paths into the zip.
     sys.path.insert(0, tools_dir)
+    write_bytecode, sys.dont_write_bytecode = sys.dont_write_bytecode, True
     try:
         from dotr_build import pe_imports
     finally:
         sys.path.pop(0)
+        sys.dont_write_bytecode = write_bytecode
     return pe_imports(path)
 
 
@@ -1230,6 +1233,8 @@ def verify_zip(path, top=TOP):
             rel = n.split('/', 1)[1] if '/' in n else n
             if rel.replace('\\', '/').lower().startswith('source/ps2recomp/'):
                 problems.append('%s: retired runtime in a BozoEngine-only release' % n)
+            if rel.startswith('source/') and ('/__pycache__/' in n or n.endswith('.pyc')):
+                problems.append('%s: Python bytecode (it carries the paths of the machine that made it)' % n)
             if n.endswith('/'):
                 if game_name(rel):
                     problems.append('%s: a generated / game folder' % n)
