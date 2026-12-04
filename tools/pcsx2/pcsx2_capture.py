@@ -102,6 +102,9 @@ def main():
     ap.add_argument('--pine-watch', help='ADDR:LEN,... (hex): the guest memory read through PINE at each capture, into '
                     'OUTDIR/pine.txt (a line a capture: frame, then each range in hex)')
     ap.add_argument('--pine-from', type=int, default=0, help='the first frame (1/60 s from launch) --pine-watch reads at')
+    ap.add_argument('--pine-poke', help='a file of "ADDR SIZE VALUE" lines (hex address and value, size 1/2/4/8): '
+                    'written once through PINE at the first capture from --pine-poke-at on')
+    ap.add_argument('--pine-poke-at', type=int, default=0)
     a = ap.parse_args()
     os.makedirs(a.outdir, exist_ok=True)
     presses = []
@@ -152,6 +155,17 @@ def main():
                     pic = picture(im)
                     frame = int(round((now - t0) / FRAME))
                     pic.save(os.path.join(a.outdir, f'pcsx2_{frame:06d}.png'))
+                    if a.pine_poke and frame >= a.pine_poke_at:
+                        try:
+                            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                            from pine import Pine
+                            pine = pine or Pine(int(os.environ.get('DOTR_PINE_PORT', '28015')))
+                            pokes = [l.split() for l in open(a.pine_poke) if l.strip()]
+                            pine.write([(int(ad, 16), int(n), int(v, 16)) for ad, n, v in pokes])
+                            print(f'poked {len(pokes)} values at {frame}', flush=True)
+                            a.pine_poke = None
+                        except OSError:
+                            pine = None
                     if watch and frame >= a.pine_from:
                         try:
                             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

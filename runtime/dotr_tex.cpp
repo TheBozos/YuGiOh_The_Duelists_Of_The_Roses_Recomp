@@ -677,6 +677,9 @@ namespace dotr::tex
         const uint32_t dx = static_cast<uint32_t>(trxpos >> 32) & 0x7ffu, dy = static_cast<uint32_t>(trxpos >> 48) & 0x7ffu;
         const uint32_t dir = static_cast<uint32_t>(trxpos >> 59) & 3u;
         const uint32_t w = static_cast<uint32_t>(trxreg) & 0xfffu, h = static_cast<uint32_t>(trxreg >> 32) & 0xfffu;
+        if (trace())
+            std::printf("[dotr:tex] local copy block %#x bw %u psm %#x (%u,%u) -> block %#x bw %u psm %#x (%u,%u) %ux%u dir %u\n",
+                        sbp, sbw, spsm, sx, sy, dbp, dbw, dpsm, dx, dy, w, h, dir);
         if (!bitsPerPixel(spsm) || !bitsPerPixel(dpsm) || !w || !h)
             return false;
         // Same format, both rectangles on block boundaries (the game's copies every frame): block by block, 256 bytes

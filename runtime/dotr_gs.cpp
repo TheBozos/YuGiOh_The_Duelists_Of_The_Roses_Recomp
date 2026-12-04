@@ -138,6 +138,10 @@ namespace dotr::gs
         void flush()
         {
             Gs &gs = g_gs;
+            // DOTR_GS_TRACE: every batch closed (kept, skipped, or empty: TEX0 set, no vertices).
+            if (gs.batchOpen && trace())
+                std::printf("[dotr:gs] batch %s: tex0 %016llx frame %016llx, %zu vertices\n", gs.batch.empty() ? "empty" : gs.skip ? "skipped" : "kept",
+                            (unsigned long long)gs.material.tex0, (unsigned long long)gs.batchKey[8], gs.batch.size());
             if (gs.batchOpen && !gs.batch.empty() && !gs.skip)
             {
                 PendingDraw d{{gs.clip[0], gs.clip[1], gs.clip[2], gs.clip[3]}, gs.material, std::move(gs.batch), gs.texture,

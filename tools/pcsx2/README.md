@@ -6,7 +6,8 @@ Call of Duty: World at War port (which took them from the Breath of Fire: Dragon
 - `pcsx2_capture.py OUTDIR`: boots the disc in PCSX2 from its own data folder, presses a pad script once PCSX2's
   picture matches one of the port's captures (`--start-after IMAGE --script SCRIPT`, optionally `--tap START` until
   then), and captures the window every `--every` seconds. `--pine-watch ADDR:LEN,...` (hex) reads guest RAM through
-  PINE at each capture into `OUTDIR/pine.txt`, from `--pine-from FRAME` on.
+  PINE at each capture into `OUTDIR/pine.txt`, from `--pine-from FRAME` on. `--pine-poke FILE --pine-poke-at FRAME` writes guest RAM once
+  (`ADDR SIZE VALUE` lines, hex address and value).
 - `pcsx2_route.py ROUTE OUTDIR`: steps through menus, each step waiting for a picture of the port's.
 - `compare.py`: pairs PCSX2 captures with the port's by content and makes a side-by-side sheet.
 - `vpad.py`: a ViGEm virtual pad hidden by HidHide (no focus taken, no key injection); `pad_script.py`: the port's

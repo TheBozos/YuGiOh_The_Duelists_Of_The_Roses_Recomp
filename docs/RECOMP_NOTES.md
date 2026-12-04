@@ -281,21 +281,30 @@ The opening matches (title, logos, the Simon scene's words: mean difference 2–
 
 ### The missing sky (open)
 
-At Stonehenge (Simon's scene, the name entry behind it, Seto's scene later) PCSX2 shows a purple cloud plane above the
-horizon with dark hills; the port shows black there, and the ground ends in a disc. What is known:
+At Stonehenge (Simon's scene, the name entry behind it, Seto's scene later) PCSX2 shows a textured purple cloud
+panorama above the horizon, with distant hills; the port shows black there. What is known (2026-12-04):
 
-- The sky is one VU1 batch of the stage model (`tex0 2014600665322340`, 512x512, 288 vertices), drawn after the
-  terrain strips with the same matrix (VU1 0x4–0xa, uploaded once for the model). Its input vertices (V3-16: UV,
-  normal, position) all have position y = 0, and the camera in that matrix sits at y = 0 too: the batch projects to
-  one line (y = 2077.44 in GS units), the port's output is exactly the matrix applied (checked by hand).
-- PCSX2's RAM holds the same vertices (0x1158c58, 0x1152aee) and, at the same moment, the same matrix in the VIF
-  packet (0x600ab0, equal to the last bits).
-- Ruled out: STROW/STMOD offsets (none in the stream), V3 unpacks' W (the console's "next element" tried: no
-  change), a second matrix (none uploaded), privileged display registers (none written in the scene).
+- The game sends the same frame in both. Read through PINE in the Simon scene, PCSX2's VIF1 list (0x600000 /
+  0x780000) has the same 418 tags as the port's and the same 137 CALL targets; the vertex data behind it is the same
+  byte for byte.
+- The 512x512 batch suspected first (`tex0 2014600665322340`, 288 vertices, all at y = 0 so projected to one line,
+  y = 2077.9) is not the sky: it is a ring of ground (its texture is grass and a purple path) about 18,000 units
+  out, flat in PCSX2 too. Raised through PINE in PCSX2 (`ring_pokes`: the 174 heights set to 0x1800) it shows as a
+  grey band across the stones while the clouds stay as they were.
+- On the port's side nothing is lost: the frame's DMA list is walked to its END tag; no VU1 call faults or runs
+  untranslated code; no batch is skipped (`DOTR_GS_TRACE=1` lists every batch closed, kept or skipped); no texture is
+  missing; no local GS copy is made (`DOTR_TEX_TRACE=1` lists them); the vertices flagged ADC by VU1's clip test are
+  behind the camera. None of the 12 textures decoded in the scene is clouds.
+- The display is plain: PMODE 0x66 (circuit 2 only, no blending, BGCOLOR 0), as the game's own DISPENV
+  (0x325f78) sets it; no PCRTC compositing.
+- Ruled out before: STROW/STMOD, V3 unpacks' W, a second matrix, privileged register writes.
 
-So the same inputs give a sky in PCSX2: what makes it (a VU1 path the port's translation does differently, or a
-GS/display feature) is still to find. `DOTR_VU1_DUMP=<dir>` writes VU1's data memory at each MSCAL
-(`call_<n>_k<kicks>.bin`, its input) and XGKICK (`kick_<n>_<qword>.bin`) for the first 200 kicks.
+So the sky comes from something the port does not see in that frame. Next: PCSX2's per-draw dump (`DumpGSData`,
+`SaveTexture`, `SaveInfo` for a frame or two, in the private data folder's ini) names the sky's draw, its TEX0 and
+its source. The first try ended in a Windows bugcheck (0x1000007E, a driver's access violation) before any file was
+written; it is not to be run again without asking. `DOTR_VU1_DUMP=<dir>` writes VU1's data memory at each MSCAL
+(`call_<n>_k<kicks>.bin`) and XGKICK (`kick_<n>_<qword>.bin`) for the first 200 kicks;
+`tools/pcsx2/pcsx2_capture.py --pine-poke FILE --pine-poke-at FRAME` writes guest RAM once (`ADDR SIZE VALUE` lines).
 
 ## Stages
 
