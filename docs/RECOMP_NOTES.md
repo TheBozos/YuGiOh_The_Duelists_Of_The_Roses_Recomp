@@ -295,6 +295,9 @@ Shinobido_WOTN_Recomp's scheme (from TMB_Recomp and Onimusha_Recomp), adapted:
 Checked: `tools/dotr_build.py` from the disc with MSYS2's toolchain into a fresh folder (575 s: configure 56, tools
 10, recompile 1, compile 505, stage 3); the staged `duelists.exe`, moved away with the build folder out of reach,
 boots `--hidden --frames 2000` into the opening movie and ends at the frame limit.
+A kit made from the pins (441 MB) and a release zip made with it (140 MB, `--verify-zip` clean): unzipped, the
+launcher's `--self-check` refuses a file of zeros and accepts the disc; the kit's Python and toolchain build the game
+from the disc in 518 s (the static FFmpeg: no DLL beside `duelists.exe`), which boots the same way.
 
 ## Comparisons
 
