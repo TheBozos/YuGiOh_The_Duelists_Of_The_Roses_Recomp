@@ -34,6 +34,8 @@ namespace dotr::gs
         constexpr uint32_t kSceGsPutDrawEnv = 0x185100;
         constexpr uint32_t kTextPage = 0x118; // the text's buffer (FRAME FBP; TEX0 block 0x2300)
         constexpr uint8_t kTextImage = 1;     // its renderer image
+        constexpr uint8_t kCardImage = 2;     // the same memory as the duel hand's cards' buffer (FBW 5): its own image
+        constexpr uint64_t kCardFbw = 5;
         constexpr uint32_t kVif1Channel = 0x10009000; // sceDmaGetChan(1)
         constexpr uint32_t kGifChannel = 0x1000a000;  // sceDmaGetChan(2)
 
@@ -68,6 +70,7 @@ namespace dotr::gs
                                     static_cast<uint64_t>(1792 * 16) | static_cast<uint64_t>(1936 * 16) << 32};
             uint64_t scissor[2] = {0x01bf0000027f0000ull, 0x01bf0000027f0000ull};
             uint64_t fogcol = 0, texa = 0, prmodecont = 1, prmode = 0;
+            uint64_t fba[2] = {}; // FBA_1 / FBA_2 (not in save states: the game sends them with its draw environments)
             uint64_t bitbltbuf = 0, trxpos = 0, trxreg = 0;
             std::vector<uint8_t> image;
             bool imaging = false;
@@ -101,6 +104,12 @@ namespace dotr::gs
             // samples it.
             bool textDrawn = false, sampleText = false;
             float textW = 640, textH = 448;
+            // The same memory as the hand cards' buffer (FBW 5): drawn since the last upload there, its size; and the image
+            // the open batch samples (sampleText: kTextImage or kCardImage), its size.
+            bool cardDrawn = false, cardFba = false; // (cardFba: drawn with FBA, see sampling it in openBatch)
+            float cardW = 320, cardH = 448;
+            uint8_t sampleImage = 1;
+            float sampleW = 640, sampleH = 448;
             std::shared_ptr<const bozo::render::Texture> texture;
             std::vector<Vertex> batch;
             float clip[4] = {};
@@ -144,9 +153,11 @@ namespace dotr::gs
             Gs &gs = g_gs;
             // DOTR_GS_TRACE: every batch closed (kept, skipped, or empty: TEX0 set, no vertices).
             if (gs.batchOpen && trace())
-                std::printf("[dotr:gs] batch %s: tex0 %016llx frame %016llx prim %llx, %zu vertices\n", gs.batch.empty() ? "empty" : gs.skip ? "skipped" : "kept",
-                            (unsigned long long)gs.material.tex0, (unsigned long long)gs.batchKey[8], (unsigned long long)gs.prim,
-                            gs.batch.size());
+                std::printf("[dotr:gs] batch %s: tex0 %016llx frame %016llx zbuf %016llx scissor %016llx texa %llx fba %llu/%llu prim %llx, %zu vertices\n",
+                            gs.batch.empty() ? "empty" : gs.skip ? "skipped" : "kept", (unsigned long long)gs.material.tex0,
+                            (unsigned long long)gs.batchKey[8], (unsigned long long)gs.batchKey[6], (unsigned long long)gs.batchKey[9],
+                            (unsigned long long)gs.texa, (unsigned long long)gs.fba[0], (unsigned long long)gs.fba[1],
+                            (unsigned long long)gs.prim, gs.batch.size());
             if (gs.batchOpen && !gs.batch.empty() && !gs.skip)
             {
                 PendingDraw d{{gs.clip[0], gs.clip[1], gs.clip[2], gs.clip[3]}, gs.material, std::move(gs.batch), gs.texture,
@@ -223,7 +234,7 @@ namespace dotr::gs
             // texels.
             flush();
             if (((gs.bitbltbuf >> 32) & 0x3fffu) == kTextPage * 32u) // texels sent into the text's buffer: a texture again
-                gs.textDrawn = false;
+                gs.textDrawn = gs.cardDrawn = gs.cardFba = false;
             dotr::tex::upload(gs.bitbltbuf, gs.trxpos, trxreg, gs.image.data(), gs.image.size());
             ++gs.uploads;
         }
@@ -247,6 +258,20 @@ namespace dotr::gs
             if (trace())
                 std::printf("[dotr:gs] IMAGE transfer ended short: %llu of %llu rows kept\n", (unsigned long long)rows,
                             (unsigned long long)((gs.trxreg >> 32) & 0xfff));
+        }
+
+        // UV bounds (u0, v0, u1, v1, normalized over TEX0's size) for a draw that samples one of the buffer's images
+        // (sampleText): over the image instead (su, sv: TEX0's size over the image's), and turned over in v, as the
+        // renderer reads an image (its v from the bottom: the bounds clamp the v it samples at). Unconverted, the hand's
+        // cards (REGION_CLAMP to texels 0..120 x 0..180) were held to one row under the card: the buffer's clear colour,
+        // its alpha 0, nothing drawn.
+        void toSampledImage(float (&b)[4], float su, float sv)
+        {
+            const float v0 = b[1] * sv, v1 = b[3] * sv;
+            b[0] *= su;
+            b[2] *= su;
+            b[1] = 1.0f - v1;
+            b[3] = 1.0f - v0;
         }
 
         // The material from the GS registers of the primitive's context.
@@ -279,12 +304,28 @@ namespace dotr::gs
                                     : tfx == 3 ? Material::TextureFunction::Highlight2
                                                : Material::TextureFunction::Modulate;
                 m.textureAlpha = (tex0 >> 34 & 1u) != 0;
-                gs.sampleText = (tex0 & 0x3fffu) == kTextPage * 32u && gs.textDrawn;
+                // The buffer at FBP 0x118 read back: as the hand's cards (TBW 5, the cards' buffer) or as the text.
+                gs.sampleText = false;
+                if ((tex0 & 0x3fffu) == kTextPage * 32u)
+                {
+                    const bool card = ((tex0 >> 14) & 0x3fu) == kCardFbw && gs.cardDrawn;
+                    gs.sampleText = card || gs.textDrawn;
+                    gs.sampleImage = card ? kCardImage : kTextImage;
+                    gs.sampleW = card ? gs.cardW : gs.textW;
+                    gs.sampleH = card ? gs.cardH : gs.textH;
+                }
                 gs.texture = gs.sampleText ? nullptr : dotr::tex::fromTex0(tex0);
                 if (gs.sampleText)
                 {
                     m.fromFrame = 1;
-                    m.source = kTextImage;
+                    m.source = gs.sampleImage;
+                    // The cards' buffer is CT16: one alpha bit a pixel, read as TEXA's TA1 (set) or TA0 (clear). The game
+                    // draws the cards with FBA (the bit set on every pixel written), each over its clear (alpha 0, TA0 0:
+                    // not drawn on the screen), and samples only the card's own texels (REGION_CLAMP): read alpha TA1
+                    // there. The renderer's image keeps the alpha each draw wrote (the ATK / DEF digits' 0x60: the field
+                    // showed through them); with TA1 0x80 the texel alpha is 1.0, as TCC 0 gives.
+                    if (gs.sampleImage == kCardImage && gs.cardFba && ((gs.texa >> 32) & 0xffu) == 0x80u)
+                        m.textureAlpha = false;
                 }
                 else if (!gs.texture)
                 {
@@ -322,6 +363,9 @@ namespace dotr::gs
                     };
                     bounds(wms, static_cast<uint32_t>(cl >> 4 & 0x3ff), static_cast<uint32_t>(cl >> 14 & 0x3ff), tw, m.uvBounds[0], m.uvBounds[2]);
                     bounds(wmt, static_cast<uint32_t>(cl >> 24 & 0x3ff), static_cast<uint32_t>(cl >> 34 & 0x3ff), th, m.uvBounds[1], m.uvBounds[3]);
+                    // The duel hand's cards: each held to its 120 x 180 texels of the cards' buffer this way.
+                    if (gs.sampleText)
+                        toSampledImage(m.uvBounds, tw / gs.sampleW, th / gs.sampleH);
                 }
                 if ((wms == 3 || wmt == 3) && gs.texture)
                 {
@@ -359,6 +403,11 @@ namespace dotr::gs
             // drawn into a CT16 buffer at FBP 0x118 (block 0x2300, 640 wide) each frame, then read as a texture by the
             // menus' labels and the message boxes: that buffer is the renderer's auxiliary image 1 (kTextImage), its
             // size its context's SCISSOR. DOTR_GS_FBP=<hex> keeps only the draws into that buffer, to tell them apart.
+            // The duel's hand uses the same memory with FBW 5 (320 x 448): each card is drawn there (its frame, picture,
+            // stars, ATK / DEF), then drawn on the screen from it (TEX0 TBW 5), five times a frame, the text drawn in the
+            // buffer at FBW 10 before and after. The cards' buffer is the renderer's image 2 (kCardImage), with its own
+            // size: one image for both would change size (and the renderer clears an image whose size changes) ten
+            // times a frame. (Why the cards were empty: toSampledImage; their digits: toVertex's Z16.)
             gs.toTarget = false;
             {
                 static const long onlyFbp = [] { const char *e = std::getenv("DOTR_GS_FBP"); return e ? std::strtol(e, nullptr, 16) : -1L; }();
@@ -366,16 +415,28 @@ namespace dotr::gs
                 if (fbp == kTextPage)
                 {
                     const uint64_t sc = gs.scissor[c];
+                    const bool card = ((gs.frame[c] >> 16) & 0x3fu) == kCardFbw;
+                    const uint8_t image = card ? kCardImage : kTextImage;
                     gs.toTarget = true;
-                    gs.textDrawn = true;
                     gs.targetW = static_cast<float>(((sc >> 16) & 0x7ff) + 1);
                     gs.targetH = static_cast<float>(((sc >> 48) & 0x7ff) + 1);
-                    gs.textW = gs.targetW;
-                    gs.textH = gs.targetH;
-                    m.target = kTextImage;
+                    if (card)
+                    {
+                        gs.cardFba = gs.cardFba || (gs.fba[c] & 1u) != 0;
+                        gs.cardDrawn = true;
+                        gs.cardW = gs.targetW;
+                        gs.cardH = gs.targetH;
+                    }
+                    else
+                    {
+                        gs.textDrawn = true;
+                        gs.textW = gs.targetW;
+                        gs.textH = gs.targetH;
+                    }
+                    m.target = image;
                     m.targetWidth = static_cast<uint16_t>(gs.targetW);
                     m.targetHeight = static_cast<uint16_t>(gs.targetH);
-                    if (gs.sampleText) // (never the image it draws into)
+                    if (gs.sampleText && gs.sampleImage == image) // (never the image it draws into)
                         gs.skip = true;
                 }
                 if (onlyFbp >= 0 && fbp != static_cast<uint32_t>(onlyFbp))
@@ -463,6 +524,12 @@ namespace dotr::gs
             v.x += s.originX;
             v.y += s.originY;
             v.z = g.z;
+            // A 16-bit Z buffer (ZBUF PSM Z16 / Z16S) holds Z clamped to 0xffff, as the GS writes and tests it: the duel
+            // hand's cards (their buffer's Z16) draw their background at Z 0xffffff, then the ATK / DEF digits at 0xfffffb
+            // with Z >=, both 0xffff there. Compared whole, the digits failed and the cards' lower panel stayed empty.
+            const uint32_t zpsm = static_cast<uint32_t>(gs.zbuf[context()] >> 24) & 0xfu;
+            if ((zpsm == 2u || zpsm == 0xau) && v.z > 65535.0f)
+                v.z = 65535.0f;
             v.rgba = g.rgba;
             v.fog = g.fog / 255.0f;
             if ((attributes() >> 8) & 1) // FST: UV in texels
@@ -482,8 +549,8 @@ namespace dotr::gs
             }
             if (gs.sampleText) // the text's image is its buffer's drawn rectangle, not TEX0's whole size
             {
-                v.u *= static_cast<float>(1u << ((gs.tex0[c] >> 26) & 15u)) / gs.textW;
-                v.v *= static_cast<float>(1u << ((gs.tex0[c] >> 30) & 15u)) / gs.textH;
+                v.u *= static_cast<float>(1u << ((gs.tex0[c] >> 26) & 15u)) / gs.sampleW;
+                v.v *= static_cast<float>(1u << ((gs.tex0[c] >> 30) & 15u)) / gs.sampleH;
             }
             return v;
         }
@@ -529,8 +596,8 @@ namespace dotr::gs
                 (!gs.texture && !gs.sampleText) || wms >= 2 || wmt >= 2)
                 return; // (REGION_CLAMP / REPEAT: their own bounds)
             const Vertex va = toVertex(a), vb = toVertex(b);
-            const float tw = gs.sampleText ? gs.textW : static_cast<float>(1u << ((gs.tex0[c] >> 26) & 15u));
-            const float th = gs.sampleText ? gs.textH : static_cast<float>(1u << ((gs.tex0[c] >> 30) & 15u));
+            const float tw = gs.sampleText ? gs.sampleW : static_cast<float>(1u << ((gs.tex0[c] >> 26) & 15u));
+            const float th = gs.sampleText ? gs.sampleH : static_cast<float>(1u << ((gs.tex0[c] >> 30) & 15u));
             // The rectangle along one axis: p0 at the sprite's left (top), p1 at its right (bottom), normalized; its texels'
             // centres.
             auto rectangle = [](float p0, float p1, float size, float &lo, float &hi)
@@ -551,6 +618,8 @@ namespace dotr::gs
             float bounds[4];
             rectangle(leftA ? va.u : vb.u, leftA ? vb.u : va.u, tw, bounds[0], bounds[2]);
             rectangle(topA ? va.v : vb.v, topA ? vb.v : va.v, th, bounds[1], bounds[3]);
+            if (gs.sampleText) // (u and v already over the image: toVertex)
+                toSampledImage(bounds, 1.0f, 1.0f);
             if (gs.spriteHeld && std::equal(bounds, bounds + 4, m.uvBounds))
                 return;
             if (!gs.batch.empty())
@@ -784,6 +853,8 @@ namespace dotr::gs
             case 0x43: gs.alpha[1] = value; break;
             case 0x47: gs.test[0] = value; break;
             case 0x48: gs.test[1] = value; break;
+            case 0x4a: gs.fba[0] = value; break;
+            case 0x4b: gs.fba[1] = value; break;
             case 0x4c:
                 if (gs.frame[0] != value && std::getenv("DOTR_XYOFFSET_TRACE"))
                     std::printf("[dotr:gs] FRAME_1 %#llx\n", (unsigned long long)value);

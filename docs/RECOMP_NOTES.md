@@ -452,6 +452,28 @@ showing the 3D (or the clear) through the black bands. PCSX2 shows none of them.
 - `DOTR_GS_TRACE` prints the PRIM register at each batch's close (the next primitive's, the one that closed it);
   `DOTR_DRAW_VERTS` prints the batch's held UV rectangle.
 
+### The duel hand's cards (fixed 2026-12-05)
+
+Reported on 0.1.2 (RecompLauncher feedback): the hand's cards unreadable. The port showed the frames only, or the
+pictures with an empty lower panel: no ATK/DEF. PCSX2 shows the whole card.
+
+- Each hand card is composed in GS memory at FBP 0x118 with **FBW 5** (CT16, scissor 320 x 448, Z16; the card in its top-left 120 x 180), then drawn on
+  screen from it (TEX0 TBP 0x2300, TBW 5, REGION_CLAMP to 120 x 180), five times a frame. The text uses the same
+  memory at FBW 10. The card buffer is now an image of its own (`kCardImage`): sharing the text's image cleared it
+  at each size change, ten times a frame.
+- **The cards held to one row**: REGION_CLAMP's bounds were applied raw to the sampled image, whose V is flipped
+  (uvMap {1,0,-1,1}). `toSampledImage` scales them to the image and flips them, in `openBatch` and `holdToSprite`.
+- **No ATK/DEF**: the labels and digits (a T4 texture at 0x2c00) are drawn at Z 0xfffffb into a 16-bit Z buffer,
+  where the GS keeps 0xffff; unclamped, they failed the depth test against the clear. `toVertex` clamps Z to 0xffff
+  for PSMZ16 / PSMZ16S.
+- **See-through digits**: CT16 keeps one alpha bit, and FBA_1 = 1 forces it on; sampled with TEXA TA1 0x80, the
+  card reads opaque. The port now keeps FBA_1/FBA_2 (0x4a/0x4b); a card buffer drawn with FBA since its last upload
+  is sampled without its alpha.
+- Checked against PCSX2 on the practice duel's tutorial hand (the same five cards: frames, pictures, stars, ATK/DEF
+  alike; the port only sharper). The dialog, the field, the story and the map are pixel-identical to before.
+- PCSX2 driven by a pnach cheat over scePadRead (0x192b38) instead of the virtual pad, which dropped most START
+  presses: a port pad script plays unchanged (the reads line up with the port's frames).
+
 ## Stages
 
 1. Extract the disc (`scripts/extract_iso.sh`), check the executable. Done read-only; SHA-1 verified.
