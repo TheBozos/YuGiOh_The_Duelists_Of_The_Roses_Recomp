@@ -4,6 +4,12 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- **Mods**: a new tab in Duelists Launcher for fan patches that change the game's pictures, models or text, such as
+  the restoration of the original Japanese card artwork. Add the `.ppf` file, press **Apply**: the launcher makes a
+  patched copy of your disc and the game plays it (about a minute; your own disc image is never changed). Remove it
+  the same way. Patches that change the game's code are refused, with the reason.
+
 ## [0.1.2] - 2026-12-05
 
 ### Added

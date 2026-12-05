@@ -58,7 +58,7 @@ namespace
 
     // A game folder staged by tools/dotr_build.py (the release's launcher builds it on the player's PC) holds what the
     // build's absolute paths name in a developer's tree: the prepared ELF (dotr.elf), the symbol map (dotr_symbols.txt)
-    // and the disc image (disc.iso) beside the executable. Each is taken from there when present, so the folder can be
+    // and the disc image (disc.iso, or disc_patched.iso) beside the executable. Each is taken from there when present, so the folder can be
     // moved; --elf, --iso and --symbols still come first. Only a folder the stage step made (it writes
     // dotr_build.json): a developer's build folder is left as it is. (Shinobido_WOTN_Recomp's scheme.)
     void useStagedFolder(bozo::host::FreeOptions &options)
@@ -69,7 +69,10 @@ namespace
             return;
         if (std::filesystem::exists(here / "dotr.elf", ec))
             options.elf = (here / "dotr.elf").string();
-        if (std::filesystem::exists(here / "disc.iso", ec))
+        // disc_patched.iso: the disc with the player's patches applied (tools/dotr_build.py --patch), when there are.
+        if (std::filesystem::exists(here / "disc_patched.iso", ec))
+            options.iso = (here / "disc_patched.iso").string();
+        else if (std::filesystem::exists(here / "disc.iso", ec))
             options.iso = (here / "disc.iso").string();
         if (std::filesystem::exists(here / "dotr_symbols.txt", ec))
             options.symbolMap = (here / "dotr_symbols.txt").string();

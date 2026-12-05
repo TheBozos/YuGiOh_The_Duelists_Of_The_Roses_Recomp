@@ -18,6 +18,9 @@ struct LauncherConfig
     double lastBuildSeconds = 0;  // the last finished build, all its runs (a stop and a resume: both)
     double pendingSeconds = 0;    // the runs of the unfinished build so far (stopped, failed)
     bool updateCheck = true;      // ask GitHub for a newer release at start
+    // Disc patches (the Mods tab): applied in this order to a copy of the disc the game plays (dotr_build.py --patch).
+    std::vector<std::string> patches;
+    bool patchesPending = false; // the list changed since the last finished build: Apply
 
     bool load(const std::string &file);
     bool save(const std::string &file) const;

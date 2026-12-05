@@ -154,6 +154,39 @@ namespace plat
         return narrow(file);
     }
 
+    std::string pickFile(void *ownerWindow, const std::string &title, const std::string &filterName,
+                         const std::vector<std::string> &extensions, const std::string &allFilesName)
+    {
+        std::wstring shown, patterns;
+        for (const std::string &e : extensions)
+        {
+            shown += (shown.empty() ? L"*." : L", *.") + widen(e);
+            patterns += (patterns.empty() ? L"*." : L";*.") + widen(e);
+        }
+        std::wstring filter = widen(filterName) + L" (" + shown + L")";
+        filter.push_back(L'\0');
+        filter += patterns;
+        filter.push_back(L'\0');
+        filter += widen(allFilesName) + L" (*.*)";
+        filter.push_back(L'\0');
+        filter += L"*.*";
+        filter.push_back(L'\0');
+        std::wstring file(32768, L'\0');
+        const std::wstring wtitle = widen(title);
+        OPENFILENAMEW ofn{};
+        ofn.lStructSize = sizeof(ofn);
+        ofn.hwndOwner = static_cast<HWND>(ownerWindow);
+        ofn.lpstrFilter = filter.c_str();
+        ofn.lpstrFile = file.data();
+        ofn.nMaxFile = static_cast<DWORD>(file.size());
+        ofn.lpstrTitle = wtitle.c_str();
+        ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_EXPLORER;
+        if (!GetOpenFileNameW(&ofn))
+            return {};
+        file.resize(wcslen(file.c_str()));
+        return narrow(file);
+    }
+
     void open(const std::string &target)
     {
         ShellExecuteW(nullptr, L"open", widen(target).c_str(), nullptr, nullptr, SW_SHOWNORMAL);

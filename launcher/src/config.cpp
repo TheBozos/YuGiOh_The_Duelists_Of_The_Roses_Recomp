@@ -67,6 +67,12 @@ bool LauncherConfig::load(const std::string &file)
     lastBuildSeconds = std::atof(v["last_build_seconds"].c_str());
     pendingSeconds = std::atof(v["pending_build_seconds"].c_str());
     updateCheck = v.count("update_check") ? v["update_check"] != "0" : true;
+    patches.clear();
+    const int count = std::atoi(v["patch_count"].c_str());
+    for (int i = 1; i <= count && i <= 64; ++i)
+        if (!v["patch_" + std::to_string(i)].empty())
+            patches.push_back(v["patch_" + std::to_string(i)]);
+    patchesPending = v["patches_pending"] == "1";
     return true;
 }
 
@@ -84,6 +90,10 @@ bool LauncherConfig::save(const std::string &file) const
     std::snprintf(seconds, sizeof(seconds), "%.0f", pendingSeconds);
     text += std::string("pending_build_seconds = ") + seconds + "\n";
     text += std::string("update_check = ") + (updateCheck ? "1" : "0") + "\n";
+    text += "patch_count = " + std::to_string(patches.size()) + "\n";
+    for (size_t i = 0; i < patches.size(); ++i)
+        text += "patch_" + std::to_string(i + 1) + " = " + patches[i] + "\n";
+    text += std::string("patches_pending = ") + (patchesPending ? "1" : "0") + "\n";
     return writeAtomically(file, text);
 }
 

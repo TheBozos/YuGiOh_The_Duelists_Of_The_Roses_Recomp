@@ -36,6 +36,8 @@ import sys
 import time
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dotr_patch  # noqa: E402  (disc patches: tools/dotr_patch.py)
 
 
 def configure_gcc_paths(env, compiler_bin):
@@ -381,7 +383,7 @@ class Build:
             return fingerprint(prev('tools'), *[tree_stamp(os.path.join(ROOT,d),SOURCE_EXTS+('.py','.csv','.patches')) for d in ('runtime','recomp','tools')],
                                tree_stamp(os.path.join(ENGINE,'tools','native_irx'), SOURCE_EXTS))
         if step == 'compile': return fingerprint(prev('recompile'),tree_stamp(os.path.join(ROOT,'runtime'),SOURCE_EXTS),tree_stamp(os.path.join(ENGINE,'runtime'),SOURCE_EXTS))
-        if step == 'stage': return fingerprint(prev('compile'),self.game)
+        if step == 'stage': return fingerprint(prev('compile'),self.game,[file_stamp(p) for p in self.patches()])
         raise AssertionError(step)
 
     def step_verify(self):
@@ -672,8 +674,42 @@ class Build:
             json.dump({'built': time.strftime('%Y-%m-%d %H:%M:%S'), 'engine': 'BozoEngine', 'elf_sha1': ELF_SHA1,
                        'build_type': self.args.build_type, 'debug_info': self.args.debug_info,
                        'toolchain': self.find_toolchain(), 'kit': self.kit, 'exe': name,
-                       'files': [os.path.basename(p) for p in staged]}, f, indent=1)
+                       'files': [os.path.basename(p) for p in staged],
+                       'patches': [os.path.basename(p) for p in self.patches()]}, f, indent=1)
         emit('INFO', 'stage', '%s, %.1f MB, %d DLLs staged' % (name, os.path.getsize(dest) / 1e6, len(staged) - 1))
+        self.stage_patches()
+
+    def patches(self):
+        return [os.path.abspath(p) for p in (getattr(self.args, 'patch', None) or [])]
+
+    def stage_patches(self):
+        """--patch: <game>/disc_patched.iso, a copy of disc.iso with the patches applied in order (tools/dotr_patch.py);
+        the game plays it when it is there. Without patches it is removed. disc.iso, often a hard link to the player's
+        own image, is never written."""
+        out = os.path.join(self.game, 'disc_patched.iso')
+        paths = self.patches()
+        if not paths:
+            for p in (out, out + '.part'):
+                if os.path.exists(p):
+                    os.remove(p)
+            return
+        image = os.path.join(self.game, 'disc.iso')
+        try:
+            patches = [dotr_patch.Patch(p) for p in paths]
+            touched = dotr_patch.check(patches, image, protected_file)
+        except dotr_patch.PatchError as e:
+            raise BuildError(str(e))
+        need = os.path.getsize(image) + (1 << 30)
+        free = shutil.disk_usage(self.game).free + (os.path.getsize(out) if os.path.isfile(out) else 0)
+        if free < need:
+            raise BuildError('not enough free space on %s for the patched disc image: %.1f GB free, about %.1f GB needed'
+                             % (self.game, free / 2**30, need / 2**30))
+        for p, files in zip(patches, touched):
+            emit('INFO', 'stage', 'patch %s (%s): %s' % (p.name, p.format, ', '.join(sorted(files)) or 'no file'))
+        if os.path.exists(out):
+            os.remove(out)
+        dotr_patch.apply(patches, image, out, lambda pct: emit('PERCENT', 'stage', pct))
+        emit('INFO', 'stage', 'disc_patched.iso: %d patch%s applied' % (len(patches), '' if len(patches) == 1 else 'es'))
 
     def write_built_from(self):
         """<game>/built_from.ini: the release stamp (<YuGiOh_The_Duelists_Of_The_Roses_Recomp>/release.ini, written by tools/make_release.py) of the
@@ -702,7 +738,8 @@ class Build:
             'configure': [os.path.join(self.cmake_build,'CMakeCache.txt')],
             'recompile': [os.path.join(self.cmake_build,'dotr_gen',n) for n in ('dotr_table.cpp','dotr_functions.h')],
             'compile': [self.exe_path()],
-            'stage': [os.path.join(self.game,n) for n in ('duelists'+EXE,'dotr.elf','dotr_symbols.txt','disc.iso','dotr_build.json')],
+            'stage': [os.path.join(self.game,n) for n in ('duelists'+EXE,'dotr.elf','dotr_symbols.txt','disc.iso','dotr_build.json')] +
+                     ([os.path.join(self.game,'disc_patched.iso')] if self.patches() else []),
         }
         return all(os.path.isfile(p) for p in expected.get(step, []))
 
@@ -908,6 +945,33 @@ def ninja_percent(line):
     return None
 
 
+def protected_file(path):
+    """A disc file the build compiles or reads (a patch must leave it alone)."""
+    return Build.wanted(path)
+
+
+def check_patch(path, disc, game):
+    """--check-patch: the patch read and checked against the player's disc (its 2048-byte-sector image: the .iso,
+    or for a .bin the game folder's disc.iso once prepared). OK <format> <files> or ERROR patch <message>."""
+    image = disc
+    if not disc.lower().endswith('.iso'):
+        image = os.path.join(game, 'disc.iso') if game else ''
+        if not os.path.isfile(image):
+            emit('ERROR', 'patch', 'prepare the game once from your disc before adding a patch')
+            return 1
+    try:
+        p = dotr_patch.Patch(path)
+        touched = dotr_patch.check([p], image, protected_file)[0]
+    except dotr_patch.PatchError as e:
+        emit('ERROR', 'patch', e)
+        return 1
+    except Exception as e:  # noqa: BLE001 (an unreadable file: still one line)
+        emit('ERROR', 'patch', '%s: %s' % (os.path.basename(path), e))
+        return 1
+    emit('OK', '%s, changes %s' % (p.format, ', '.join(sorted(touched))))
+    return 0
+
+
 def check_disc(path):
     """--check: the verify step alone, for a launcher checking the image the player picked."""
     b = Build.__new__(Build)
@@ -945,6 +1009,11 @@ def main():
                     'the build kit, a player build; yes without it)')
     ap.add_argument('--jobs', type=int, default=default_jobs(), help='compiler jobs at once (default: one per core, '
                     'on Linux no more than the free memory allows, %d GB a job)' % JOB_GB)
+    ap.add_argument('--patch', action='append', default=[], metavar='FILE', help='a disc patch (PPF) applied to a copy '
+                    'of the disc image the game plays, <game>/disc_patched.iso; repeat for several, applied in order. '
+                    'Without --patch the copy is removed (tools/dotr_patch.py)')
+    ap.add_argument('--check-patch', metavar='FILE', help='only check a patch against the disc: OK <message> or '
+                    'ERROR patch <message>')
     ap.add_argument('--redo', choices=STEPS, help='run this step and the ones after it again')
     ap.add_argument('--stop-after', choices=STEPS, help='stop once this step is done')
     ap.add_argument('--progress-lines', action='store_true', help='also print "progress <0 to 1> <text>" lines, for '
@@ -965,6 +1034,9 @@ def main():
     load_engine(args.engine)
     if args.check:
         sys.exit(check_disc(args.disc))
+    if args.check_patch:
+        sys.exit(check_patch(args.check_patch, args.disc, os.path.abspath(args.game) if args.game else
+                             os.path.join(os.path.abspath(args.out), 'Duelists')))
     os.makedirs(os.path.abspath(args.out), exist_ok=True)
     if not os.environ.get(ALIAS_ENV):
         remove_stale_sources()

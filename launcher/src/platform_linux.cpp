@@ -5,6 +5,7 @@
 #include <SDL3/SDL.h>
 
 #include <atomic>
+#include <cctype>
 #include <cerrno>
 #include <chrono>
 #include <climits>
@@ -214,6 +215,48 @@ namespace plat
         } result;
         const std::string discs = filterName + " (*.iso, *.bin, *.cue)";
         const SDL_DialogFileFilter filters[] = {{discs.c_str(), "iso;bin;cue;ISO;BIN;CUE"}, {allFilesName.c_str(), "*"}};
+        SDL_ShowOpenFileDialog(
+            [](void *user, const char *const *files, int)
+            {
+                auto *r = static_cast<Result *>(user);
+                if (!files)
+                    r->error = SDL_GetError();
+                else if (files[0])
+                    r->file = files[0];
+                r->done = true;
+            },
+            &result, static_cast<SDL_Window *>(ownerWindow), filters, 2, nullptr, false);
+        while (!result.done)
+        {
+            SDL_PumpEvents();
+            SDL_Delay(20);
+        }
+        if (result.file.empty() && !result.error.empty())
+            messageBox("Duelists Launcher", "No file dialog could open (" + result.error +
+                                           "). Install zenity or your desktop's xdg-desktop-portal, then try again.");
+        return result.file;
+    }
+
+    std::string pickFile(void *ownerWindow, const std::string &title, const std::string &filterName,
+                         const std::vector<std::string> &extensions, const std::string &allFilesName)
+    {
+        (void)title;
+        struct Result
+        {
+            std::atomic<bool> done{false};
+            std::string file, error;
+        } result;
+        std::string shown, patterns;
+        for (const std::string &e : extensions)
+        {
+            std::string upper = e;
+            for (char &c : upper)
+                c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            shown += (shown.empty() ? "*." : ", *.") + e;
+            patterns += (patterns.empty() ? "" : ";") + e + ";" + upper;
+        }
+        const std::string name = filterName + " (" + shown + ")";
+        const SDL_DialogFileFilter filters[] = {{name.c_str(), patterns.c_str()}, {allFilesName.c_str(), "*"}};
         SDL_ShowOpenFileDialog(
             [](void *user, const char *const *files, int)
             {

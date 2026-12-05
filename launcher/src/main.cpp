@@ -332,6 +332,7 @@ static std::string plainMarkdown(std::string s)
 enum class Tab
 {
     Play,
+    Mods,
     Settings,
     Maintenance
 };
@@ -366,6 +367,12 @@ struct App
     plat::Process checker;
     bool checking = false;
     std::string checkingPath, discError, discErrorDetail;
+
+    // A patch's check (dotr_build.py --check-patch), before it joins the list.
+    plat::Process patchChecker;
+    bool patchChecking = false;
+    std::string patchCheckingPath, patchError, patchErrorDetail;
+    std::vector<std::string> buildPatches; // the list the running build applies
 
     // The build.
     plat::Process builder;
@@ -733,6 +740,95 @@ struct App
             discError = L("This file is not a PS2 disc image.", "Ce fichier n'est pas une image disque PS2.");
     }
 
+    // -- disc patches (the Mods tab)
+
+    void pickPatch()
+    {
+        const std::string file = plat::pickFile(win::nativeHandle(), L("Select a patch for the game", "Choisir un patch pour le jeu"),
+                                                L("PPF patches", "Patchs PPF"), {"ppf"}, L("All files", "Tous les fichiers"));
+        if (!file.empty())
+            checkPatch(file);
+    }
+
+    void checkPatch(const std::string &file)
+    {
+        if (patchChecking || cfg.disc.empty())
+            return;
+        patchError.clear();
+        patchErrorDetail.clear();
+        if (std::find(cfg.patches.begin(), cfg.patches.end(), file) != cfg.patches.end())
+        {
+            patchError = L("This patch is already in the list.", "Ce patch est déjà dans la liste.");
+            return;
+        }
+        std::vector<std::string> args = pythonArgs();
+        args.insert(args.end(), {"--check-patch", file, "--disc", cfg.disc, "--game", p.game});
+        std::string error;
+        if (!patchChecker.start(p.python, args, p.source, true, error))
+        {
+            patchError = L("The patch could not be checked.", "Le patch n'a pas pu être vérifié.");
+            patchErrorDetail = error;
+            return;
+        }
+        patchChecking = true;
+        patchCheckingPath = file;
+    }
+
+    void pollPatchCheck()
+    {
+        if (!patchChecking || patchChecker.running())
+            return;
+        patchChecker.drain(1000);
+        std::string ok, err;
+        for (const std::string &line : patchChecker.takeLines())
+        {
+            if (line.rfind("OK", 0) == 0)
+                ok = line;
+            else if (line.rfind("ERROR patch ", 0) == 0)
+                err = line.substr(12);
+            else if (err.empty() && !line.empty() && line.rfind("INFO", 0) != 0)
+                err = line;
+        }
+        patchChecking = false;
+        if (!ok.empty() && patchChecker.exitCode() == 0)
+        {
+            cfg.patches.push_back(patchCheckingPath);
+            cfg.patchesPending = true;
+            saveConfig();
+            return;
+        }
+        patchErrorDetail = err;
+        if (err.find("the game's code") != std::string::npos)
+            patchError = L("This patch changes the game's code: only patches that change pictures, models or text work.",
+                           "Ce patch modifie le code du jeu : seuls les patchs qui changent images, modèles ou textes fonctionnent.");
+        else if (err.find("another dump") != std::string::npos || err.find("another copy") != std::string::npos ||
+                 err.find("does not fit") != std::string::npos)
+            patchError = L("This patch was made for another copy of the disc (often a .bin): use its version for the .iso.",
+                           "Ce patch a été fait pour une autre copie du disque (souvent un .bin) : utilisez sa version pour le .iso.");
+        else if (err.find("prepare the game") != std::string::npos)
+            patchError = L("Prepare the game once before adding a patch.", "Préparez le jeu une fois avant d'ajouter un patch.");
+        else
+            patchError = L("This file is not a patch the launcher can use (PPF patches work).",
+                           "Ce fichier n'est pas un patch utilisable (les patchs PPF fonctionnent).");
+    }
+
+    void removePatch(size_t i)
+    {
+        if (building || i >= cfg.patches.size())
+            return;
+        cfg.patches.erase(cfg.patches.begin() + static_cast<std::ptrdiff_t>(i));
+        cfg.patchesPending = true;
+        patchError.clear();
+        saveConfig();
+    }
+
+    // The disc the game plays: the patched copy when patches are on and it is there.
+    std::string gameDisc() const
+    {
+        const std::string patched = plat::str(plat::path(p.game) / L"disc_patched.iso");
+        return !cfg.patches.empty() && exists(patched) ? patched : p.iso;
+    }
+
     // -- the build
 
     void startBuild()
@@ -741,6 +837,9 @@ struct App
             return;
         std::vector<std::string> args = pythonArgs();
         args.insert(args.end(), {"--disc", cfg.disc, "--out", p.buildOut, "--game", p.game});
+        for (const std::string &patch : cfg.patches)
+            args.insert(args.end(), {"--patch", patch});
+        buildPatches = cfg.patches;
         model.reset(plat::now());
         std::string error;
         cancelled = false;
@@ -801,6 +900,7 @@ struct App
             // Every run of this build, a stop and a resume included.
             cfg.built = true;
             cfg.buildPending = false;
+            cfg.patchesPending = cfg.patches != buildPatches; // (a patch added or removed while it ran)
             cfg.lastBuildSeconds = cfg.pendingSeconds;
             cfg.pendingSeconds = 0;
             saveConfig();
@@ -872,7 +972,7 @@ struct App
         notice.clear();
         std::string error;
         // The game on BozoEngine: its prepared ELF and disc image beside it.
-        if (!game.start(p.gameExe, {"--elf", p.elf, "--iso", p.iso}, p.game, false, error))
+        if (!game.start(p.gameExe, {"--elf", p.elf, "--iso", gameDisc()}, p.game, false, error))
         {
             launchError = error;
             return;
@@ -932,12 +1032,12 @@ static void drawHeader(App &app, float W)
         }
         return;
     }
-    const char *names[3] = {L("Play", "Jouer"), L("Settings", "Réglages"), L("Maintenance", "Maintenance")};
+    const char *names[4] = {L("Play", "Jouer"), L("Mods", "Mods"), L("Settings", "Réglages"), L("Maintenance", "Maintenance")};
     float total = 0;
     for (const char *n : names)
         total += ui::measure(n, 17).x + S(30) + S(8);
     ImGui::SetCursorScreenPos(ImVec2(W - gutter - total, S(30)));
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 4; ++i)
     {
         if (i)
             ImGui::SameLine(0, S(8));
@@ -1136,6 +1236,15 @@ static void drawReady(App &app, float inner)
         ImGui::BeginGroup();
         ui::text(L("Ready to play", "Prêt à jouer"), 22, ui::color::good);
         ui::text(fileName(app.cfg.disc).c_str(), 16, ui::color::inkFaint);
+        if (!app.cfg.patches.empty() || app.cfg.patchesPending)
+        {
+            std::string mods;
+            for (const std::string &patch : app.cfg.patches)
+                mods += (mods.empty() ? "" : ", ") + fileName(patch);
+            mods = app.cfg.patchesPending ? std::string(L("Mods changed: apply them in the Mods tab", "Mods modifiés : appliquez-les dans l'onglet Mods"))
+                                          : std::string(L("Mods: ", "Mods : ")) + mods;
+            ui::text(mods.c_str(), 16, app.cfg.patchesPending ? ui::color::wip : ui::color::cross);
+        }
         ImGui::EndGroup();
         ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + S(84)));
         gap(14);
@@ -1406,6 +1515,61 @@ static void drawSettings(App &app, float inner)
     (void)inner;
 }
 
+static void drawMods(App &app, float inner)
+{
+    heading(L("Mods", "Mods"));
+    gap(2);
+    ui::textWrapped(L("Fan patches that change the game's pictures, models or text, such as the original Japanese card "
+                      "artwork. They are applied to a copy of your disc; your own disc image is never changed. PPF patches "
+                      "made for the North American .iso work.",
+                      "Des patchs de fans qui changent les images, modèles ou textes du jeu, comme les illustrations japonaises "
+                      "d'origine des cartes. Ils s'appliquent à une copie de votre disque ; votre image disque n'est jamais "
+                      "modifiée. Les patchs PPF faits pour le .iso nord-américain fonctionnent."),
+                    18, ui::color::inkDim, 0.95f);
+    gap(10);
+    const bool idle = !app.building && !app.gameRunning;
+    if (app.cfg.patches.empty())
+        ui::text(L("No patch: the game plays your disc as it is.", "Aucun patch : le jeu utilise votre disque tel quel."), 18,
+                 ui::color::inkFaint);
+    for (size_t i = 0; i < app.cfg.patches.size(); ++i)
+    {
+        const float y0 = ImGui::GetCursorPosY();
+        char id[64];
+        std::snprintf(id, sizeof(id), "%s##remove%zu", L("Remove", "Retirer"), i);
+        if (ui::button(id, ImVec2(S(130), S(38)), ui::Kind::Normal, idle, 16))
+        {
+            app.removePatch(i);
+            break;
+        }
+        ImGui::SameLine(0, S(16));
+        ImGui::SetCursorPosY(y0 + S(7));
+        std::string line = std::to_string(i + 1) + ".  " + fileName(app.cfg.patches[i]);
+        ui::text(line.c_str(), 18, exists(app.cfg.patches[i]) ? ui::color::ink : ui::color::wip);
+        ImGui::SetCursorPosY(y0 + S(44));
+    }
+    gap(8);
+    if (ui::button(L("Add a patch\xE2\x80\xA6", "Ajouter un patch\xE2\x80\xA6"), ImVec2(0, S(48)), ui::Kind::Normal,
+                   idle && !app.patchChecking && !app.cfg.disc.empty(), 18))
+        app.pickPatch();
+    if (app.cfg.patchesPending)
+    {
+        ImGui::SameLine(0, S(12));
+        if (ui::button(L("Apply", "Appliquer"), ImVec2(S(180), S(48)), ui::Kind::Primary, idle, 18))
+            app.startBuild(); // only the last step runs again when the game is built: about a minute
+    }
+    if (app.patchChecking)
+        ui::text(L("Checking the patch\xE2\x80\xA6", "Vérification du patch\xE2\x80\xA6"), 17, ui::color::inkDim);
+    else if (app.cfg.patchesPending)
+        ui::text(L("Apply to play with these patches: it makes the patched copy of your disc (about a minute, 2 GB).",
+                   "Appliquez pour jouer avec ces patchs : cela crée la copie modifiée de votre disque (environ une minute, 2 Go)."),
+                 17, ui::color::wip);
+    if (!app.patchError.empty())
+    {
+        gap(6);
+        noteBox(app.patchError.c_str(), app.patchErrorDetail, ui::color::early, inner);
+    }
+}
+
 static void drawMaintenance(App &app, float inner)
 {
     heading(L("Maintenance", "Maintenance"));
@@ -1502,7 +1666,9 @@ static void drawFrame(App &app)
         drawWelcome(app, inner);
         break;
     default:
-        if (app.tab == Tab::Settings)
+        if (app.tab == Tab::Mods)
+            drawMods(app, inner);
+        else if (app.tab == Tab::Settings)
             drawSettings(app, inner);
         else if (app.tab == Tab::Maintenance)
             drawMaintenance(app, inner);
@@ -1689,6 +1855,8 @@ struct Selftest
         steps.push_back({"wait for the update check", [](App &app, double t)
                          { return t > 6.0 || (app.updates.get() != UpdateCheck::State::Running && t > 0.5); }});
         steps.push_back(shot("s1-play", 0.5));
+        steps.push_back({"mods", [](App &app, double) { app.tab = Tab::Mods; return true; }});
+        steps.push_back(shot("s1-mods"));
         steps.push_back({"settings", [](App &app, double) { app.tab = Tab::Settings; return true; }});
         steps.push_back(shot("s2-settings"));
         steps.push_back({"maintenance", [](App &app, double) { app.tab = Tab::Maintenance; return true; }});
@@ -2150,6 +2318,7 @@ int main(int argc, char **argv)
         }
         app.time = plat::now() - t0;
         app.pollCheck();
+        app.pollPatchCheck();
         app.pollBuild();
         app.pollUpdate();
         if (updateNow && app.updateStep == App::UpdateStep::Idle)

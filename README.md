@@ -56,6 +56,13 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 Nothing of the game is in the download. Saves (the memory cards) and settings stay in
 `%APPDATA%\YuGiOh_The_Duelists_Of_The_Roses_Recomp`. The launcher offers updates.
 
+**Mods.** Fan patches that change the game's data (card pictures, 3D models, text), such as the original Japanese
+artwork restoration, go in the launcher's **Mods** tab: **Add a patch…** (a `.ppf` made for the North American
+`.iso`), then **Apply**. The launcher makes a patched copy of your disc in the game folder (about a minute and 2 GB)
+and the game plays it; your own disc image is never changed, and removing the patch puts the game back as it was.
+Patches that change the game's code are refused (the port is compiled from the original code). From the command
+line: `python tools/dotr_build.py ... --patch <file.ppf>`.
+
 **Linux.** Download `YuGiOh_The_Duelists_Of_The_Roses_Recomp-<version>-linux.tar.gz` and check it (`sha256sum`). It
 holds the same launcher (`duelists-launcher`), the code and the SDL3 and Dear ImGui sources, but no compiler: the game
 is built with your system's. Install GCC, CMake, Ninja, pkg-config, Python 3, FFmpeg (`libavcodec`, `libavutil`), and

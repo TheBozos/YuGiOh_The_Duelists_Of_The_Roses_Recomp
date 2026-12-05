@@ -35,6 +35,9 @@ namespace plat
     // The native Open dialog for a disc image (on Linux the desktop portal or zenity); "" when cancelled.
     std::string pickDiscImage(void *ownerWindow, const std::string &title, const std::string &filterName,
                               const std::string &allFilesName);
+    // A file of the given extensions (without the dot, e.g. {"ppf"}), or "" when the player cancels.
+    std::string pickFile(void *ownerWindow, const std::string &title, const std::string &filterName,
+                         const std::vector<std::string> &extensions, const std::string &allFilesName);
     // Opens a file, folder or URL as Explorer (xdg-open) would.
     void open(const std::string &target);
     void showInFolder(const std::string &file);
