@@ -404,6 +404,7 @@ class ResumeTests(unittest.TestCase):
     def test_deleted_game_assets_force_staging_again(self):
         with tempfile.TemporaryDirectory() as folder:
             b = dotr_build.Build.__new__(dotr_build.Build)
+            b.args = SimpleNamespace(patch=None)  # (no disc patch: the stage's outputs without disc_patched.iso)
             b.game = b.cmake_build = b.disc_dir = folder
             self.assertFalse(b.outputs_present('stage'))
             for name in ('duelists'+dotr_build.EXE, 'dotr.elf', 'dotr_symbols.txt', 'disc.iso', 'dotr_build.json'):
