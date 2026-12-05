@@ -6,17 +6,20 @@
 //   0x299ed4  byte   the map place the cursor is on (the last one it was on: it stays when the cursor leaves it)
 //   0x299e52  u16[]  a place's duel won (1), by place id
 //   0x32a3a0  float  the map cursor's x on the screen (0x32a3a8 its z): it changes when the map takes the d-pad
-//   0x317b1a  u16    the enemy's life points in a duel (DOTR_BOT_WIN=1: held at 0, every duel won at once)
+//   0x317b1a  u16    the enemy's life points in a duel (DOTR_BOT_WIN=1: held at 0, every duel won at once). The
+//                    Lancastrian side's: the Yorkist side's enemy is at 0x3177ca, the other duelist's block (0x350
+//                    bytes before). DOTR_BOT_WIN=york holds that one.
 //   0x33f576  u16    the deck's cost (DC): a duelist refuses a deck over his limit ("Exceeded DC Level!", the
 //                    Necromancer's 795 against the starting deck's 822). DOTR_BOT_DC=<decimal>: held at that value
 //
 // Two modes. Advance: a 40-frame cycle that moves every screen on (CROSS for words and menus; SQUARE, TRIANGLE and
 // CIRCLE stop the slot machine's reels after a duel), with a 2-frame RIGHT at its start: if the map's cursor moves, the
-// map is up. Map: the cursor sweeps the map in rows (holding the d-pad; the map scrolls under it) until it comes onto
+// map is up. Map: the cursor sweeps the map in spirals out and back (holding the d-pad; the map scrolls under it) until it comes onto
 // a place whose duel is not won and that was not tried, then CROSS. A place tried and the map back with no new win
 // (a place that only talks, or that is not open yet) is not tried again until a win.
 #include "dotr_port.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -30,7 +33,7 @@ namespace dotr
         using bozo::libs::PadInputState;
 
         constexpr uint32_t kHover = 0x299ed4, kBeaten = 0x299e52, kCursorX = 0x32a3a0, kCursorZ = 0x32a3a8,
-                           kEnemyLp = 0x317b1a, kDeckCost = 0x33f576;
+                           kEnemyLp = 0x317b1a, kYorkEnemyLp = 0x3177ca, kDeckCost = 0x33f576;
         constexpr int kPlaces = 32;
 
         struct Leg
@@ -46,19 +49,12 @@ namespace dotr
             {
                 const char *from = std::getenv("DOTR_BOT_FROM");
                 from_ = from ? std::strtoull(from, nullptr, 10) : 0;
-                win_ = std::getenv("DOTR_BOT_WIN") && *std::getenv("DOTR_BOT_WIN") == '1';
+                const char *win = std::getenv("DOTR_BOT_WIN");
+                win_ = win && (std::strcmp(win, "1") == 0 || std::strcmp(win, "york") == 0);
+                enemyLp_ = win && std::strcmp(win, "york") == 0 ? kYorkEnemyLp : kEnemyLp;
                 debug_ = std::getenv("DOTR_BOT_DEBUG") != nullptr;
                 if (const char *dc = std::getenv("DOTR_BOT_DC"))
                     deckCost_ = std::atoi(dc);
-                // The sweep: a square spiral out from where the cursor is (the map opens on the player's place, and the
-                // places a win opens are its neighbours), in pad reads (2 frames each: the cursor moves 4 units).
-                using namespace bozo::libs;
-                const uint16_t dirs[4] = {kPadRight, kPadDown, kPadLeft, kPadUp};
-                for (int k = 0, n = 2; k < 128; ++k, n += k % 2 == 0 ? 2 : 0)
-                {
-                    sweep_.push_back({dirs[k % 4], static_cast<uint32_t>(n)});
-                    sweep_.push_back({0, 1});
-                }
             }
 
             void read(uint32_t frame, int player, PadInputState &out) override
@@ -85,6 +81,27 @@ namespace dotr
             }
 
         private:
+            // The sweep: a square spiral out from where the cursor is (the map opens on the player's place, and the
+            // places a win opens are its neighbours), in frames (the game reads the pad every other frame), then the
+            // same legs back the other way: the cursor ends where it began. Each sweep that finds nothing is twice as
+            // wide (kFirstLegs, up to kMaxLegs). A spiral only out left the cursor far out (the Yorkist side's map,
+            // London next to Windsor never passed over), and the next one began there.
+            void buildSweep(int legs)
+            {
+                using namespace bozo::libs;
+                const uint16_t dirs[4] = {kPadRight, kPadDown, kPadLeft, kPadUp};
+                std::vector<Leg> out;
+                for (int k = 0, n = 2; k < legs; ++k, n += k % 2 == 0 ? 2 : 0)
+                    out.push_back({dirs[k % 4], static_cast<uint32_t>(n)});
+                sweep_.clear();
+                for (const Leg &l : out)
+                    sweep_.push_back(l), sweep_.push_back({0, 1});
+                for (auto l = out.rbegin(); l != out.rend(); ++l)
+                    sweep_.push_back({dirs[(std::find(dirs, dirs + 4, l->button) - dirs + 2) % 4], l->frames}),
+                        sweep_.push_back({0, 1});
+                sweepLegs_ = legs;
+            }
+
             float f32(uint32_t a) const
             {
                 float v;
@@ -111,7 +128,7 @@ namespace dotr
                 if (win_)
                 {
                     const uint16_t zero = 0;
-                    std::memcpy(ram_ + kEnemyLp, &zero, 2);
+                    std::memcpy(ram_ + enemyLp_, &zero, 2);
                 }
                 if (deckCost_ >= 0)
                 {
@@ -187,6 +204,7 @@ namespace dotr
                     std::printf("[dotr:bot] frame %u: the map (%d wins)\n", frame, w);
                 target_ = -1;
                 map_ = true;
+                buildSweep(kFirstLegs);
                 leg_ = 0;
                 legFrame_ = 0;
                 lastHover_ = ram_[kHover];
@@ -225,9 +243,16 @@ namespace dotr
                         return;
                     }
                 }
-                // The sweep over with no place, or the hover the same for a long while (the story went on from the
-                // map on its own: a scene whose words need CROSS): back to advancing, every place open again.
-                if (leg_ >= sweep_.size() || frame - hoverAt_ > 4000)
+                // A sweep over with no place: a wider one, from where it began.
+                if (leg_ >= sweep_.size() && sweepLegs_ < kMaxLegs)
+                {
+                    buildSweep(std::min(sweepLegs_ * 2, kMaxLegs));
+                    leg_ = 0;
+                    legFrame_ = 0;
+                }
+                // The widest sweep over with no place, or the hover the same for a long while (the story went on from
+                // the map on its own: a scene whose words need CROSS): back to advancing, every place open again.
+                if (leg_ >= sweep_.size() || frame - hoverAt_ > 12000)
                 {
                     std::printf("[dotr:bot] frame %u: %s: back to advancing, all places open\n", frame,
                                 leg_ >= sweep_.size() ? "the sweep found no place to go" : "no new place for a while");
@@ -241,10 +266,23 @@ namespace dotr
                 const float x = f32(kCursorX), z = f32(kCursorZ);
                 // (the push given at the read before: the sweep's last leg's button)
                 const bool pushed = leg_ < sweep_.size() && sweep_[leg_].button != 0 && legFrame_ > 0;
-                stillReads_ = pushed && x == lastX_ && z == lastZ_ ? stillReads_ + 1 : pushed ? 0 : stillReads_;
+                const bool moved = x != lastX_ || z != lastZ_;
+                stillReads_ = pushed && !moved ? stillReads_ + 1 : pushed ? 0 : stillReads_;
+                if (pushed && moved)
+                    stuckLegs_ = 0;
                 lastX_ = x, lastZ_ = z;
+                // A leg against the map's edge: on to the next one. Four legs in a row (every way) the cursor still:
+                // not the map.
+                if (stillReads_ > 40 && ++stuckLegs_ < 4)
+                {
+                    stillReads_ = 0;
+                    ++leg_, legFrame_ = 0;
+                    return;
+                }
                 if (stillReads_ > 40)
                 {
+                    stuckLegs_ = 0;
+                    tried_.clear();
                     std::printf("[dotr:bot] frame %u: the cursor does not move: not the map\n", frame);
                     map_ = false;
                     stillReads_ = 0;
@@ -266,11 +304,14 @@ namespace dotr
             uint16_t held_ = 0;
             bool map_ = false;
             float lastX_ = 0, lastZ_ = 0;
-            int stillReads_ = 0;
+            int stillReads_ = 0, stuckLegs_ = 0;
             uint32_t t0_ = 0, quietUntil_ = 0;
             float probeX_ = 0, probeZ_ = 0;
             uint32_t probeCycle_ = ~0u, p0Seen_ = ~0u;
             int probed_ = 0;
+            uint32_t enemyLp_ = kEnemyLp;
+            static constexpr int kFirstLegs = 32, kMaxLegs = 128;
+            int sweepLegs_ = kFirstLegs;
             std::vector<Leg> sweep_;
             size_t leg_ = 0;
             uint32_t legFrame_ = 0;

@@ -192,7 +192,8 @@ rotates the ready queue. BozoEngine's native libmpeg (FFmpeg) decodes, with the 
   its music: KCEJEAST plays again after the player's `sceSdInit`. START during the movie skips it to the title.
 - `DOTR_TRACE_MOVIES=1` prints every 60th flip, `DOTR_SKIP_MOVIES=1` skips the movies, `DOTR_THREADS_END=1` prints each
   thread's contexts at the end (where a stall waits).
-- The ending movies (`EDMV_A5`, `EDMV_C5`) are not seen yet.
+- The ending movies: `EDMV_A5` (the Lancastrian side) and `EDMV_C5` (the Yorkist side) play through the route bots
+  (below), to their end and the title screen; `EDMV_C5` is 121 s (48 kHz stereo PCM), the credits in it.
 
 ## Route bot: the first duel (2026-12-04)
 
@@ -254,10 +255,11 @@ on, reading the game's RAM:
 
 Two modes. Advance: a 40-frame cycle of CROSS (words, menus), SQUARE / TRIANGLE / CIRCLE (the slot machine's reels),
 and two short d-pad probes (right, then left just before CROSS): when the map cursor moves the way it was pushed, and
-only that way, the map is up. Map: the cursor sweeps a square spiral out from where it is until it comes onto a place
-whose duel is not won and was not tried, then CROSS. A place that gave no win (one that only talks, or not open yet)
+only that way, the map is up. Map: the cursor sweeps a square spiral out from where it is and the same legs back (it ends where it
+began; each empty sweep twice as wide, 32 legs up to 128; a leg the map's edge stops ends at once) until it comes onto
+a place whose duel is not won and was not tried, then CROSS. A place that gave no win (one that only talks, or not open yet)
 is not tried again until the next win. The game reads the pad every other frame (30 a second): the bot's phases are
-frame ranges. When no new place comes under the cursor for 4,000 frames, the story has gone on by itself (Seto's
+frame ranges. When no new place comes under the cursor for 12,000 frames, the story has gone on by itself (Seto's
 scene at Stonehenge after 10 wins): back to advancing. Test cheats: `DOTR_BOT_WIN=1` holds the enemy LP at 0 (every
 duel won at once, the win counts), `DOTR_BOT_DC=<n>` holds the deck cost. `DOTR_BOT_FROM=<frame>` starts it after a
 pad script. Fast forward (`PS2X_FAST_FORWARD=0 PS2X_FAST_FORWARD_AT=<from>-<to>`, about 85–120 game frames a second
@@ -270,6 +272,21 @@ logs duel ids, the byte at 0x299ed4, not place names.) The game then saves to
 the memory card, plays the ending movie (`EDMV_A5.PSS`) and the credits, and returns to the title screen (the credits about
 frames 136,000-140,000, the title by 144,000 in the scripted run). Continue on the title menu loads that save: the post-game scene at Stonehenge (Seto and Simon, the two
 roses). `scripts/route_campaign_end.sh` plays it all from boot, with the memory card in a folder.
+
+### The Yorkist side (2026-12-05)
+
+The choice of side comes at about frame 56,700 in the same pad script ("Which side will you choose?", the menu at about
+57,450, "Side with Yorkists" on top): `57500:UP/4`, `57540:START/4` ("A wise choice... Welcome to the Rose
+Crusaders"). The Yorkist side's duels put the enemy in the other duelist block: its life points at 0x3177ca (0x350
+before 0x317b1a); `DOTR_BOT_WIN=york` holds that one. The map opens at Stonehenge (duel id 19); the bot won Tea
+(Windsor, 11), London (12), then 13, 14, 0, 16, 17, 18, 19 (Seto, 9 wins, about frame 164,700) and the last duel, 21
+(Manawyddan fab Llyr, 10 wins, about 185,400). The game saves, plays `EDMV_C5.PSS` (frames 189,300-196,500: Seto's
+scene before it, the credits in the movie) and returns to the title by 200,000. Two runs from the choice's state gave
+the same frames. `scripts/route_campaign_york.sh` plays it from boot.
+
+The first York runs stalled at 2 wins: the spiral only went out, so the cursor was left far out at sea and the next
+spiral began there; then a long leg against the map's edge read as "the cursor does not move: not the map", with the
+tried places still barred. The sweep now comes back, an edge ends the leg, and leaving the map clears the tried places.
 
 ## The player release (2026-12-04)
 
@@ -305,8 +322,18 @@ launcher's `--self-check` refuses a file of zeros and accepts the disc; the kit'
 from the disc in 518 s (the static FFmpeg: no DLL beside `duelists.exe`), which boots the same way.
 The pinned engine release's `docs/` (development notes naming the machine they were written on) are left out of the
 zip, and `--verify-zip` refuses them; the build never reads them. The zip remade so (138 MB) scans clean.
-Not checked: the launcher's window (never opened), the release workflow, `--with-sources`, the .bin/.cue path, the
-update flow, a played session's cards in `%APPDATA%`.
+Since then (2026-12-04):
+- 0.1.0 and 0.1.1 published by the release workflow (tag `v*`: a draft with the player zip, the toolchain's source zip
+  and their checksums; checked, then published). The launcher played end to end by hand: window, preparation, play.
+- **The disc**: Redump's only entry for SLUS-20515 (disc 3736, USA, 1.00) has the same size, CRC-32 (c79d9a51), MD5
+  (ca838dae26ff750936c0814d1c2d33f1) and SHA-1 (68a2febf33e55a2ac7e925e219e73d3612ae2335) as the image used here.
+- **.bin / .cue**: a MODE2/2352 image made from the ISO (2,426,398,464 bytes) passes the launcher's disc check as the
+  .cue and as the .bin alone; the 0.1.1 kit prepares the game from the .cue (561 s), its `disc.iso` has Redump's
+  SHA-1, and the game boots to a main menu identical to the development build's.
+- **Update**: a copy of a 0.1.0 install (built, played) with `--update-now`: the launcher found 0.1.1 on GitHub,
+  downloaded it, `apply_update.py` installed it (the running exe set aside as `.dotr-old`), the launcher started again;
+  the next start deleted the old exe. Rebuilt (699 s), the game is 0.1.1 at the tag's commit and draws Simon's scene
+  as the development build does (no difference).
 
 ## Comparisons
 

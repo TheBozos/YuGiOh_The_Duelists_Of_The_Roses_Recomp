@@ -37,7 +37,7 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Title screen and main menu (VU1 meshes, text), matching PCSX2 | ✅ |
 | Route bot: boot through the first duel (the practice duel, to its end), headless (`scripts/route_first_duel.sh`) | ✅ |
 | Route bot: into the campaign, its first two duels (Weevil Underwood, Keith) won with a test cheat, back on the map (`scripts/route_campaign_first.sh`) | ✅ |
-| Route bot: the whole campaign to the ending movie, the credits and the save, headless, duels won with test cheats (`scripts/route_campaign_end.sh`) | ✅ |
+| Route bot: the whole campaign to the ending movie, the credits and the save, both sides (Lancastrian `EDMV_A5`, Yorkist `EDMV_C5`), headless, duels won with test cheats (`scripts/route_campaign_end.sh`, `scripts/route_campaign_york.sh`) | ✅ |
 | Gameplay (dueling, the campaign), the stages' sky and far ground (VU1's clipper) | ✅ |
 | Save states (command line and window) | ✅ |
 | Memory-card saves (the save after the ending written to a card folder, Continue loads it) | ✅ |
