@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-05
+
 ### Added
 - Linux: `YuGiOh_The_Duelists_Of_The_Roses_Recomp-<version>-linux.tar.gz`, the same launcher; the game is built with
   the system's compiler and libraries (see the README for the packages).
