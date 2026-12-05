@@ -6,8 +6,8 @@
 1 24 "duelists.manifest"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 0,1,3,0
-PRODUCTVERSION 0,1,3,0
+FILEVERSION 0,1,4,0
+PRODUCTVERSION 0,1,4,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -19,8 +19,8 @@ BEGIN
             VALUE "ProductName", "Yu-Gi-Oh! The Duelists of the Roses (YuGiOh_The_Duelists_Of_The_Roses_Recomp, a native PC port)"
             VALUE "InternalName", "duelists"
             VALUE "OriginalFilename", "duelists.exe"
-            VALUE "FileVersion", "0.1.3.0"
-            VALUE "ProductVersion", "0.1.3.0"
+            VALUE "FileVersion", "0.1.4.0"
+            VALUE "ProductVersion", "0.1.4.0"
         END
     END
     BLOCK "VarFileInfo"

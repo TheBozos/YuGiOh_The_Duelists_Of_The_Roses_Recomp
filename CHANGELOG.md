@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-05
+
 ### Fixed
 - The cards in your hand during a duel: their pictures were missing or smeared, and their ATK/DEF did not show. They
   now look as on the PS2.
