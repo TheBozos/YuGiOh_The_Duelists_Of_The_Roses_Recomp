@@ -764,6 +764,42 @@ class Build:
         return 0
 
 
+# A compiler job on the game's generated code takes up to about 3 GB (the overlays' units; 2 jobs measured at 3.5 GB in
+# all). One job per core ran a 16-core machine's Docker VM (16 GB) out of memory, and 6 jobs a 10 GB container: on
+# Linux the default is no more jobs than the free memory (or a container's limit) allows.
+JOB_GB = 3
+
+
+def linux_free_bytes():
+    """MemAvailable, or less when a cgroup (a container) limits the memory; None when neither can be read."""
+    free = None
+    try:
+        with open('/proc/meminfo') as f:
+            for line in f:
+                if line.startswith('MemAvailable:'):
+                    free = int(line.split()[1]) * 1024
+    except (OSError, ValueError):
+        pass
+    for path in ('/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory/memory.limit_in_bytes'):
+        try:
+            with open(path) as f:
+                limit = f.read().strip()
+        except OSError:
+            continue
+        if limit.isdigit() and int(limit) < (1 << 60):
+            free = min(free, int(limit)) if free else int(limit)
+        break
+    return free
+
+
+def default_jobs():
+    cores = os.cpu_count() or 4
+    if os.name == 'nt':
+        return cores
+    free = linux_free_bytes()
+    return max(1, min(cores, free // (JOB_GB << 30))) if free else cores
+
+
 def find_kit(args):
     """The build kit: --kit, else <YuGiOh_The_Duelists_Of_The_Roses_Recomp>/kit or its parent's kit/ when it has kit_manifest.json."""
     if args.no_kit:
@@ -907,7 +943,8 @@ def main():
     ap.add_argument('--build-type', default='Release', choices=['Release', 'RelWithDebInfo', 'Debug'])
     ap.add_argument('--debug-info', choices=['yes', 'no'], help='debug information in the game (default: no with '
                     'the build kit, a player build; yes without it)')
-    ap.add_argument('--jobs', type=int, default=os.cpu_count() or 4)
+    ap.add_argument('--jobs', type=int, default=default_jobs(), help='compiler jobs at once (default: one per core, '
+                    'on Linux no more than the free memory allows, %d GB a job)' % JOB_GB)
     ap.add_argument('--redo', choices=STEPS, help='run this step and the ones after it again')
     ap.add_argument('--stop-after', choices=STEPS, help='stop once this step is done')
     ap.add_argument('--progress-lines', action='store_true', help='also print "progress <0 to 1> <text>" lines, for '
