@@ -363,6 +363,33 @@ Ubuntu WSL disk is on C:). The launcher (`platform_linux.cpp`), `dotr_build.py`'
 - Not checked yet: the launcher's window on a real Linux desktop (the file dialog, Play), and Update on Linux
   (`apply_update.py` reads the .tar.gz).
 
+## Mods: disc patches (2026-12-05)
+
+Asked for in issue 1: the "JP Artwork" patch (`JP Artwork Patch.ppf`, PPF 3.0 by PPF-Studio, 79 MB, 4,798,987
+records, no block check) that restores the Japanese card pictures and 3D monsters. It rewrites only
+`DATA/PICTURE.MRG` (96 card pictures; the file is 18,432-byte entries, entry n is card number n) and
+`DATA/MONSTER.MRG`, in place, at the same sizes; the executable and the code overlays are untouched. The game reads
+both files from the disc image while it runs, so the port needs no rebuild for it.
+
+- **In the game**: the same state and pad script on the original disc and on the patched one, each card of the
+  starting deck opened in the Build Deck screen: 37 cards identical, three different, all three on the patch's list
+  (Petit Angel #376 has its halo, Rose Spectre of Dunn #648, Arlownay #653 without the red cloth), and Arlownay's 3D
+  view differs (the model's texture). The deck screen loads every picture when it opens: a state saved inside it
+  keeps the pictures of the disc it was made on, so a comparison starts before it opens (the London map state).
+- **The launcher**: a Mods tab (Add a patch..., Remove, Apply). `dotr_build.py --check-patch` answers before a patch
+  joins the list; Apply runs the build with `--patch` for each, in order. Only the stage step runs again (its key has
+  the patches' stamps): it copies `disc.iso` to `disc_patched.iso` and applies the patches to the copy (25 s for this
+  one); without patches the copy is removed (4 s). `disc.iso` is often a hard link to the player's own image, so it is
+  never written. The game (`useStagedFolder`) and the launcher (`--iso`) play `disc_patched.iso` when it is there.
+- **Refused**: a patch that changes the build's inputs (the executable, `SYSTEM.CNF`, the code overlays, the IOP
+  modules: the port is compiled from the original code), one that writes past the image's end or mostly outside the
+  disc's files (made for a .bin), one whose PPF block check differs, and IPS, xdelta and BPS files (not read yet).
+- **Tested** on a 0.1.2-test release unpacked under `Jérôme Games`: prepared (862 s), the patch applied by the build
+  driver as the launcher runs it, the release's game started alone showing the three cards as the patched disc does
+  (no pixel different), the patch removed and the original art back. The Mods tab's layout from `--screens`; the
+  launcher compiled on Linux. Not done: clicking through Add and Apply in the window, and the patched 3D model against
+  PCSX2.
+
 ## Comparisons
 
 PCSX2 is installed on this machine and the other ports compare against it (DC, Onimusha, TMB). It opens a window:

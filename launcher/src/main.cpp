@@ -1560,8 +1560,10 @@ static void drawMods(App &app, float inner)
     if (app.patchChecking)
         ui::text(L("Checking the patch\xE2\x80\xA6", "Vérification du patch\xE2\x80\xA6"), 17, ui::color::inkDim);
     else if (app.cfg.patchesPending)
-        ui::text(L("Apply to play with these patches: it makes the patched copy of your disc (about a minute, 2 GB).",
-                   "Appliquez pour jouer avec ces patchs : cela crée la copie modifiée de votre disque (environ une minute, 2 Go)."),
+        ui::text(app.built() ? L("Apply to play with these patches: it makes the patched copy of your disc (about a minute, 2 GB).",
+                                 "Appliquez pour jouer avec ces patchs : cela crée la copie modifiée de votre disque (environ une minute, 2 Go).")
+                             : L("Apply prepares the game with these patches (the first time takes a few minutes).",
+                                 "Appliquer prépare le jeu avec ces patchs (la première fois prend quelques minutes)."),
                  17, ui::color::wip);
     if (!app.patchError.empty())
     {
