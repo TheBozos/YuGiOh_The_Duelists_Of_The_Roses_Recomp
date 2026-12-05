@@ -407,6 +407,11 @@ namespace dotr::tex
         };
         std::unordered_map<uint64_t, Cached> g_cache;
         std::unordered_map<uint64_t, std::shared_ptr<bozo::render::Texture>> g_byContent; // by the hash of what it reads
+        // Its pixels' bytes: the cache is let go past kByContentBytes (or 2048 textures). By count alone, the movies'
+        // pictures (the player's vblank handler draws each one through the GS, a new 2-4 MB texture every picture)
+        // filled it to 12 GB during the opening movie, 4 GB still held after it (a PC with 8 GB of memory ran out).
+        size_t g_byContentBytes = 0;
+        constexpr size_t kByContentBytes = size_t(512) << 20;
         // The texture TEX0 names, decoded from the store (cached by page changes): fromTex0's slow path.
         std::shared_ptr<const bozo::render::Texture> decode(uint64_t tex0);
     } // namespace
@@ -526,9 +531,11 @@ namespace dotr::tex
         static uint64_t version = 0;
         t->version = ++version;
         cached.texture = t;
-        if (g_byContent.size() >= 2048)
-            g_byContent.clear();
+        const size_t bytes = t->rgba.size() * 4u;
+        if (g_byContent.size() >= 2048 || g_byContentBytes + bytes > kByContentBytes)
+            g_byContent.clear(), g_byContentBytes = 0;
         g_byContent[content] = t;
+        g_byContentBytes += bytes;
         cached.generation = newest;
         cached.texa = g_texa;
         if (trace())
@@ -751,6 +758,7 @@ namespace dotr::tex
         {
             g_cache.clear(); // decoded from the store it had
             g_byContent.clear();
+            g_byContentBytes = 0;
             ++g_generation;
         }
     }

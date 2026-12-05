@@ -8,6 +8,7 @@
 // (bozo::render::setMoviePictureHook), and the sceGsSyncPath after each flip (return addresses 0x242300, 0x242350; the
 // engine answers sceGsSyncPath natively) publishes the latest picture over the whole screen and ends the host frame,
 // as sceGsSyncV does outside the movies (runtime/dotr_gs.cpp). DOTR_TRACE_MOVIES=1 prints the flips.
+#include "dotr_gs.h"
 #include "dotr_port.h"
 #include "bozo/port.h"
 #include "bozo/render/movie.h"
@@ -46,6 +47,7 @@ namespace dotr
         // The latest picture over the whole 640 x 448 screen, as the frame.
         void showPicture()
         {
+            dotr::gs::dropFrame();
             std::shared_ptr<const bozo::render::Texture> picture;
             {
                 std::lock_guard<std::mutex> lock(g_mutex);

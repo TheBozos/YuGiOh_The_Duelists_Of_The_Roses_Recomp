@@ -1145,6 +1145,16 @@ namespace dotr::gs
         }
     }
 
+    // Before it, a movie's frames ended only in runtime/dotr_movie.cpp: the vblank handler's draws of each picture (a
+    // 2-4 MB texture each) stayed pending to the movie's end, 12 GB in the opening movie.
+    void dropFrame()
+    {
+        flush();
+        g_gs.batchOpen = false;
+        g_gs.texture.reset();
+        g_pending.clear();
+    }
+
     void queueDraw(const Material &material, const Vertex *vertices, uint32_t count,
                    std::shared_ptr<const bozo::render::Texture> texture)
     {

@@ -4,6 +4,10 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- The opening movie took up to 12 GB of memory while it played (and kept 4 GB after it): a PC with 8 GB could slow
+  down or close during the intro. It now stays under 1 GB.
+
 ## [0.1.1] - 2026-12-04
 
 ### Fixed
