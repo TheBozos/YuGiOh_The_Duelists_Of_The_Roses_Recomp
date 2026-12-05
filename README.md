@@ -4,10 +4,10 @@
 
 # YuGiOh_The_Duelists_Of_The_Roses_Recomp
 
-**A native PC port of *Yu-Gi-Oh! The Duelists of the Roses* (NTSC-U, `SLUS-20515`), made by statically recompiling the game's PlayStation 2 code to C++. Windows first; Linux later.**<br>
+**A native PC port of *Yu-Gi-Oh! The Duelists of the Roses* (NTSC-U, `SLUS-20515`), made by statically recompiling the game's PlayStation 2 code to C++. For Windows and Linux.**<br>
 Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own toolchain: the game's EE code recompiled to C++, every library and kernel call it makes answered by native code. No PS2 hardware model at any level: no GS, VU, VIF/GIF, DMA, IOP or SPU2.
 
-![Platform](https://img.shields.io/badge/platform-Windows%20(Linux%20later)-1b8cff)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-1b8cff)
 ![Compiler](https://img.shields.io/badge/compiler-GCC%20%7C%20Clang-1b8cff)
 ![Based on](https://img.shields.io/badge/based%20on-BozoEngine-17a35b)
 ![Status](https://img.shields.io/badge/status-starting-e0a100)
@@ -42,7 +42,7 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Save states (command line and window) | ✅ |
 | Memory-card saves (the save after the ending written to a card folder, Continue loads it) | ✅ |
 | Player release: Duelists Launcher, the offline build kit, `tools/dotr_build.py`, `tools/make_release.py`; 0.1.1 published | ✅ |
-| Linux build | ⏳ |
+| Linux build and release (`-linux.tar.gz`): prepared from the disc and played headless in a container; the same game RAM as Windows, byte for byte | ✅ |
 
 ## Play (the release)
 
@@ -54,7 +54,24 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
    the game** (once: the game is built on your PC from your disc with the bundled tools, offline), then **Play**.
 
 Nothing of the game is in the download. Saves (the memory cards) and settings stay in
-`%APPDATA%\YuGiOh_The_Duelists_Of_The_Roses_Recomp`. The launcher offers updates. Windows only for now.
+`%APPDATA%\YuGiOh_The_Duelists_Of_The_Roses_Recomp`. The launcher offers updates.
+
+**Linux.** Download `YuGiOh_The_Duelists_Of_The_Roses_Recomp-<version>-linux.tar.gz` and check it (`sha256sum`). It
+holds the same launcher (`duelists-launcher`), the code and the SDL3 and Dear ImGui sources, but no compiler: the game
+is built with your system's. Install GCC, CMake, Ninja, pkg-config, Python 3, FFmpeg (`libavcodec`, `libavutil`), and
+the X11 or Wayland, OpenGL and audio development files; on Debian or Ubuntu:
+
+```bash
+sudo apt install build-essential cmake ninja-build pkg-config python3 libavcodec-dev libavutil-dev libx11-dev \
+  libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxfixes-dev libxkbcommon-dev \
+  libwayland-dev libdecor-0-dev libegl-dev libgl-dev libpipewire-0.3-dev libpulse-dev libasound2-dev libudev-dev
+```
+
+On Fedora, Arch or openSUSE, **Prepare the game** names the packages when one is missing. Then `tar xzf` it anywhere
+with about 10 GB free, run `YuGiOh_The_Duelists_Of_The_Roses_Recomp_Bozo/duelists-launcher`, select your disc image,
+**Prepare the game**, then **Play**. Preparing needs about 3 GB of memory per compiler job: it runs as many as the free
+memory allows (`--jobs` overrides it). The disc picker is your desktop's file dialog (xdg-desktop-portal) or zenity.
+Saves and settings are in `~/.local/share/dotr-recomp`; Update installs the next Linux release.
 
 [RecompLauncher](https://recomplauncher.com) can install the download too (`recomplauncher.json`). What changed in
 each release: [CHANGELOG.md](CHANGELOG.md). How a release is made: `tools/make_release.py`, `tools/make_build_kit.py`,
@@ -79,6 +96,8 @@ compile, stage; the same steps as the two scripts, resumable):
 ```bash
 python tools/dotr_build.py --disc "/path/to/your/disc.iso" --out /path/to/work   # the game in /path/to/work/Duelists
 ```
+
+On Linux the same commands run with the system's GCC, CMake, Ninja and FFmpeg (the packages above).
 
 The launcher is a project of its own: `cmake -S launcher -B build/launcher -G Ninja && cmake --build build/launcher`.
 

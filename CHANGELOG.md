@@ -4,6 +4,10 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- Linux: `YuGiOh_The_Duelists_Of_The_Roses_Recomp-<version>-linux.tar.gz`, the same launcher; the game is built with
+  the system's compiler and libraries (see the README for the packages).
+
 ### Fixed
 - The opening movie took up to 12 GB of memory while it played (and kept 4 GB after it): a PC with 8 GB could slow
   down or close during the intro. It now stays under 1 GB.

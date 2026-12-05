@@ -192,6 +192,13 @@ rotates the ready queue. BozoEngine's native libmpeg (FFmpeg) decodes, with the 
   its music: KCEJEAST plays again after the player's `sceSdInit`. START during the movie skips it to the title.
 - `DOTR_TRACE_MOVIES=1` prints every 60th flip, `DOTR_SKIP_MOVIES=1` skips the movies, `DOTR_THREADS_END=1` prints each
   thread's contexts at the end (where a stall waits).
+- **Memory (fixed 2026-12-05):** the opening movie took 12.3 GB by its end and 4.1 GB stayed after it (found running
+  the Linux build in a 6 GB container; Windows the same). Heaptrack: `dotr::tex::decode` from the player's vblank
+  handler (0x242190), which draws each picture through the GS too (a sprite, a new 2-4 MB texture per picture). The
+  frame's draws (`g_pending`) were emptied only by `publish()` at sceGsSyncV, which the movies never call: every
+  picture stayed pending to the movie's end. The movie's flips now drop them (`dotr::gs::dropFrame`, the movie's own
+  picture is what is shown), and `g_byContent` (decoded textures by content) is capped at 512 MB as well as 2048
+  textures. Now 285-752 MB through the movie, 506 MB at the title.
 - The ending movies: `EDMV_A5` (the Lancastrian side) and `EDMV_C5` (the Yorkist side) play through the route bots
   (below), to their end and the title screen; `EDMV_C5` is 121 s (48 kHz stereo PCM), the credits in it.
 
@@ -334,6 +341,27 @@ Since then (2026-12-04):
   downloaded it, `apply_update.py` installed it (the running exe set aside as `.dotr-old`), the launcher started again;
   the next start deleted the old exe. Rebuilt (699 s), the game is 0.1.1 at the tag's commit and draws Simon's scene
   as the development build does (no difference).
+
+## Linux (2026-12-05)
+
+Built and run in Docker (Ubuntu 24.04, GCC 13: the TMB port's `tmb-linux:24.04` image, Docker's data on D:; the
+Ubuntu WSL disk is on C:). The launcher (`platform_linux.cpp`), `dotr_build.py`'s Linux path and
+`make_release.py --linux` came with the release scheme; the release workflow's `linux` job is Amplitude_Recomp's
+(Ubuntu 22.04: the launcher runs on older glibc), its archive attached to the same draft.
+
+- **Memory**: a compiler job on the generated code takes up to about 3 GB (the overlay units). The first build, one job
+  per core (16), ran Docker's 16 GB VM out of memory: the engine died, the client hung silently. 6 jobs in 10 GB
+  were killed too. `dotr_build.py` on Linux now runs no more jobs than the free memory (or a container's cgroup limit)
+  allows at 3 GB each (`default_jobs`); `--jobs` overrides it. A player's 12 GB container got 4.
+- **Same game**: headless under Xvfb (Mesa llvmpipe, 60 frames a second), the Linux and Windows builds end the opening
+  movie at frame 6000 with the same 32 MB of game RAM, byte for byte, and the same picture.
+- **The release as a player has it**: `make_release.py --linux` (0.1.2-test): 11.3 MB, 2426 entries, the launcher 5.9
+  MB needing only libc and libm; audited, no personal strings. In a fresh container, unpacked under `Jérôme Games`: the
+  workflow's smoke checks (the audit, the checksum, `--check` refusing a file of zeros, the launcher's `--version` and
+  `--self-check`), then `dotr_build.py` from the disc as the launcher runs it (19.5 min, 4 jobs), and the game it made
+  plays to the title screen.
+- Not checked yet: the launcher's window on a real Linux desktop (the file dialog, Play), and Update on Linux
+  (`apply_update.py` reads the .tar.gz).
 
 ## Comparisons
 
