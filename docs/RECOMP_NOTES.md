@@ -494,6 +494,19 @@ game's).
   GS writer, texture uploads). Over 130 captures of the tutorial's battles, 124 are identical; the other 6 are the
   same scenes a frame or two apart (a fade, the text box sliding in).
 
+### Lines and points (fixed 2026-12-06)
+
+A full pass of the first-duel route against PCSX2 (the port captured every 60 frames, PCSX2 every second, driven by
+the same pad script through a pnach cheat; pairs found by the closest small grey picture within a window) found one
+difference besides timing: the field's cursor (the white frame around the chosen square) and the red and white frames
+around a chosen card were missing. `kickVertex` drew triangles, strips, fans and sprites, but not PRIM 0 (points), 1
+(lines) or 2 (line strips). Each line is now two triangles one pixel wide (across its long axis), a point a one-pixel
+square; flat shading takes the last vertex's colour. The dialog, story and map pictures do not change; the field and
+hand gain the frames, as in PCSX2 (in the hand, the cursor's frame shows behind the cards there too).
+
+Seen in both and not a port bug: the battle backgrounds' colours change from battle to battle, the zoomed field tiles
+are blurry. Not compared: the sound (PCSX2's is not recorded by the capture tool).
+
 ## Stages
 
 1. Extract the disc (`scripts/extract_iso.sh`), check the executable. Done read-only; SHA-1 verified.

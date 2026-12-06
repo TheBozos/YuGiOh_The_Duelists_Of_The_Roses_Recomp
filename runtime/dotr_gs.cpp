@@ -715,6 +715,27 @@ namespace dotr::gs
             gs.lastTriangleBatch = gs.batchSerial;
         }
 
+        // A line (or a point: a == b) as two triangles, one GS pixel across its minor axis: the GS steps a line along its
+        // major axis and colours one pixel per step, the one its minor coordinate falls in; here it is the band half a
+        // pixel either side of the line (toVertex's pixel corner then puts that band on the same pixels). Lines were not
+        // drawn before: the field's cursor, the frames around a chosen card or square (white, red) were missing.
+        void line(const GsVertex &a, const GsVertex &b)
+        {
+            const float dx = b.x - a.x, dy = b.y - a.y;
+            const bool across = std::fabs(dx) >= std::fabs(dy); // x major: the band runs across, half a pixel up and down
+            const float ox = across ? 0.0f : 0.5f, oy = across ? 0.5f : 0.0f;
+            GsVertex a0 = a, a1 = a, b0 = b, b1 = b;
+            a0.x -= ox; a0.y -= oy; a1.x += ox; a1.y += oy;
+            b0.x -= ox; b0.y -= oy; b1.x += ox; b1.y += oy;
+            if (a.x == b.x && a.y == b.y) // a point: the pixel square
+            {
+                a0.x = b0.x = a.x - 0.5f; a1.x = b1.x = a.x + 0.5f;
+                a0.y = a1.y = a.y - 0.5f; b0.y = b1.y = a.y + 0.5f;
+            }
+            triangle(a0, a1, b0);
+            triangle(a1, b1, b0);
+        }
+
         // A vertex kick (XYZ2 / XYZF2; adc: XYZ3 / XYZF3, queued with no draw): the primitive assembled as the GS does.
         void kickVertex(uint32_t x, uint32_t y, uint32_t z, uint32_t fog, bool adc)
         {
@@ -792,7 +813,41 @@ namespace dotr::gs
                     gs.queued = 0;
                 }
                 break;
-            default: // points and lines: not drawn yet
+            case 0: // point
+                if (!adc)
+                    line(v, v);
+                gs.queued = 0;
+                break;
+            case 1: // lines
+                gs.queue[gs.queued++] = v;
+                if (gs.queued == 2)
+                {
+                    if (!adc)
+                    {
+                        GsVertex a = gs.queue[0];
+                        if (flat)
+                            a.rgba = v.rgba;
+                        line(a, v);
+                    }
+                    gs.queued = 0;
+                }
+                break;
+            case 2: // line strip
+                if (gs.queued == 2)
+                {
+                    gs.queue[0] = gs.queue[1];
+                    gs.queued = 1;
+                }
+                gs.queue[gs.queued++] = v;
+                if (gs.queued == 2 && !adc)
+                {
+                    GsVertex a = gs.queue[0];
+                    if (flat)
+                        a.rgba = v.rgba;
+                    line(a, v);
+                }
+                break;
+            default: // 7: reserved
                 gs.queued = 0;
                 break;
             }

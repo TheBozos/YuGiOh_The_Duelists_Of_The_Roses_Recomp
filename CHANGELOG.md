@@ -7,6 +7,7 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 ### Fixed
 - Battles in a duel slowed down on some PCs (the cards' fight over the pink background), and their picture and sound
   stuttered with it. The game's 3D work there now takes about a third less time.
+- The field's cursor (the white frame around the chosen square) and the frames around a chosen card were missing.
 
 ## [0.1.4] - 2026-12-05
 
