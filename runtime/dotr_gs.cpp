@@ -1303,6 +1303,10 @@ namespace dotr::gs
     bool widescreenOn()
     {
         static const bool forced = [] { const char *e = std::getenv("DOTR_WIDESCREEN"); return e && *e == '1'; }();
+        // DOTR_WIDESCREEN_FROM=<n>: forced on from the n-th frame published (a test following a 4:3 pad script).
+        static const long long from = [] { const char *e = std::getenv("DOTR_WIDESCREEN_FROM"); return e ? std::atoll(e) : 0LL; }();
+        if (forced && static_cast<long long>(g_frames) < from)
+            return false;
         return forced || (widescreenWanted && widescreenWanted());
     }
 
@@ -1340,6 +1344,16 @@ namespace dotr::gs
             std::vector<Copy> copies;
             std::vector<size_t> textBoxes; // indices into boxes, since the text buffer's last clear
             std::vector<std::vector<size_t>> textRuns;
+            // The 3D drawn into the text buffer since its last clear: un-narrowed at the end (its copy a piece's part,
+            // the hand's chosen card), unless the buffer is put on the screen whole (the field's summoned monster): then
+            // it stays as the scene is, and that copy stays whole.
+            std::vector<size_t> textScene;
+            const auto unNarrow = [&](PendingDraw &d)
+            {
+                const float cx = left + w * 0.5f;
+                for (Vertex &v : d.vertices)
+                    v.x = cx + (v.x - cx) / 0.75f;
+            };
             for (const auto &r : g_textKept)
             {
                 textBoxes.push_back(boxes.size());
@@ -1354,9 +1368,10 @@ namespace dotr::gs
                     // The 3D drawn into an off-screen buffer (a monster's model in the hand's chosen card, in the duel
                     // field's summon), put on the screen later as 2D: the view's narrowing undone (about the screen
                     // matrix's centre, the screen's middle), the 2D copy is narrowed with its piece.
-                    const float cx = left + w * 0.5f;
-                    for (Vertex &v : d.vertices)
-                        v.x = cx + (v.x - cx) / 0.75f;
+                    if (m.target == kTextImage)
+                        textScene.push_back(i);
+                    else
+                        unNarrow(d);
                     continue;
                 }
                 if (d.path == 1 || d.vertices.empty())
@@ -1369,9 +1384,14 @@ namespace dotr::gs
                 {
                     if (m.target != kTextImage || m.targetWidth != w || m.targetHeight != h)
                         continue; // (the cards' buffer: its quads on the screen are the pieces)
-                    if (whole)
-                        textBoxes.clear(); // (a clear)
-                    else
+                    if (whole && !m.depthTest)
+                    {
+                        textBoxes.clear(); // (a clear; not a shade over the buffer, depth tested: the summon's)
+                        for (size_t k : textScene)
+                            unNarrow(draws[k]);
+                        textScene.clear();
+                    }
+                    else if (!whole)
                     {
                         b.text = true;
                         textBoxes.push_back(boxes.size());
@@ -1385,6 +1405,11 @@ namespace dotr::gs
                     bool oneToOne = true;
                     for (const Vertex &v : d.vertices)
                         oneToOne = oneToOne && std::fabs((v.x - left) / w - v.u) < 0.01f && std::fabs((v.y - top) / h - v.v) < 0.01f;
+                    if (oneToOne && !textScene.empty())
+                    {
+                        textScene.clear(); // (the scene's part: the copy kept whole)
+                        continue;
+                    }
                     if (oneToOne)
                     {
                         copies.push_back({i, textRuns.size(), 0});
@@ -1397,9 +1422,21 @@ namespace dotr::gs
                 // Placed by the game through the screen matrix (narrowed with the 3D already): the hand's cards (their
                 // buffer's copies) and what is drawn at a depth of the scene (not 0, short of the 2D's ~0xfffff8: the
                 // chosen card's frame, the field's card pictures).
-                if ((m.fromFrame && m.source == kCardImage) ||
-                    (d.vertices[0].z > 0.0f && d.vertices[0].z < static_cast<float>(0xfff000)))
+                if (m.fromFrame && m.source == kCardImage)
                     continue;
+                if (d.vertices[0].z > 0.0f && d.vertices[0].z < static_cast<float>(0xfff000))
+                {
+                    // A shade the game lays over the 4:3 screen (the duel's row highlight, its corners just past the
+                    // screen's edges): its corners past the 4:3 edges go as far past the wide frame's.
+                    if (!m.textured)
+                    {
+                        const float cx = left + w * 0.5f, edge43 = w * 0.5f * 0.75f;
+                        for (Vertex &v : d.vertices)
+                            if (std::fabs(v.x - cx) > edge43)
+                                v.x = cx + (v.x > cx ? 1.0f : -1.0f) * (w * 0.5f + (std::fabs(v.x - cx) - edge43) / 0.75f);
+                    }
+                    continue;
+                }
                 if (whole)
                 {
                     if (!scene && m.textured && !m.fromFrame)
@@ -1412,6 +1449,8 @@ namespace dotr::gs
                 }
                 boxes.push_back(b);
             }
+            for (size_t k : textScene)
+                unNarrow(draws[k]);
             g_textKept.clear();
             for (size_t k : textBoxes)
                 g_textKept.push_back({boxes[k].x0, boxes[k].y0, boxes[k].x1, boxes[k].y1});
@@ -1426,11 +1465,20 @@ namespace dotr::gs
             for (size_t i = 0; i < parent.size(); ++i)
                 parent[i] = i;
             const auto find = [&](size_t i) { while (parent[i] != i) i = parent[i] = parent[parent[i]]; return i; };
-            constexpr float kGapX = 10.0f, kGapY = 2.0f;
+            // (Text joins what is within a word's gap of it; panels only what touches them: the map's deck panel and
+            // its system panel, 4 pixels apart, are two pieces.)
+            // (A picture over much of the screen, the story's speaker, is a piece of its own: the panels it overlaps keep
+            // to their edges.)
+            constexpr float kGapX = 10.0f, kPanelGapX = 2.0f, kGapY = 2.0f;
+            const auto large = [&](const Box &b) { return b.x1 - b.x0 > 0.35f * w && b.y1 - b.y0 > 0.35f * h; };
             for (size_t a = 0; a < order.size(); ++a)
                 for (size_t b = a + 1; b < order.size() && boxes[order[b]].x0 <= boxes[order[a]].x1 + kGapX; ++b)
                 {
                     const Box &p = boxes[order[a]], &q = boxes[order[b]];
+                    if (!p.text && !q.text && q.x0 > p.x1 + kPanelGapX)
+                        continue;
+                    if (large(p) || large(q))
+                        continue;
                     if (q.y0 <= p.y1 + kGapY && p.y0 <= q.y1 + kGapY)
                         parent[find(order[b])] = find(order[a]);
                 }
@@ -1447,6 +1495,17 @@ namespace dotr::gs
                 const size_t r = find(i);
                 const float at = ((g0[r] + g1[r]) * 0.5f - left) / w;
                 anchor[i] = at < 0.4f ? left : at > 0.6f ? right : left + w * 0.5f;
+                // A wide piece about the middle but far nearer one edge (the map's deck panel) keeps to that edge.
+                const float marginLeft = g0[r] - left, marginRight = right - g1[r];
+                const bool wide = g1[r] - g0[r] > 0.6f * w;
+                if (wide && anchor[i] == left + w * 0.5f && marginLeft < 0.5f * marginRight)
+                    anchor[i] = left;
+                else if (wide && anchor[i] == left + w * 0.5f && marginRight < 0.5f * marginLeft)
+                    anchor[i] = right;
+                if (std::getenv("DOTR_WIDE_TRACE"))
+                    std::printf("[dotr:wide] box %zu %s %.1f,%.1f-%.1f,%.1f piece %zu %.1f-%.1f anchor %.0f\n", i,
+                                boxes[i].text ? "text" : "draw", boxes[i].x0, boxes[i].y0, boxes[i].x1, boxes[i].y1, r,
+                                g0[r], g1[r], anchor[i]);
                 if (boxes[i].text)
                     continue; // (drawn in the buffer: its copy moves)
                 const auto in = [&](float x) { return anchor[i] + (x - anchor[i]) * 0.75f; };

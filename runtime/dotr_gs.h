@@ -53,9 +53,11 @@ namespace dotr::gs
     bozo::render::Screen screen();
 
     // Widescreen (the Video tab's, or DOTR_WIDESCREEN=1): the 3D view drawn 4/3 wider into the same 640 x 448 frame
-    // (dotr_port.cpp's native site narrows the screen matrix's x scale 3/4), the frame shown 16:9, and the 2D (the
-    // panels, the hand, the text) narrowed 3/4 about the screen edge each piece is near (publish), so it keeps its shape
-    // and sits at the 16:9 picture's edges.
+    // (dotr_port.cpp's overrides: the screen matrix's x scale narrowed 3/4, the models' visibility test and the VU1
+    // clip bounds 4/3 wider), the frame shown 16:9, and the 2D (the panels, the hand, the text) narrowed 3/4 about the
+    // screen edge each piece is near (publish), so it keeps its shape and sits at the 16:9 picture's edges.
+    // DOTR_WIDE_TRACE=1 prints the 2D's boxes and pieces; DOTR_WIDESCREEN_FROM=<n> holds DOTR_WIDESCREEN off for the
+    // first n frames published (a 4:3 pad script followed into a scene).
     extern bool (*widescreenWanted)(); // the Video tab's setting (dotr_main.cpp)
     extern void (*widescreenShown)(bool); // the window's picture shape: 16:9 or the default 4:3
     bool widescreenOn();
