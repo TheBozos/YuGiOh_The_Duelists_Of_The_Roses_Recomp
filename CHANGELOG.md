@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-06
+
 ### Fixed
 - After an update, the game could still be the previous version's: Duelists Launcher's Play started the game built
   before the update until you pressed Rebuild now, and RecompLauncher did not build it again at all. That kept the
