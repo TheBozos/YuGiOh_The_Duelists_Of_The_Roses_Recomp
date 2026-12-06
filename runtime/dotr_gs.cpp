@@ -1484,13 +1484,33 @@ namespace dotr::gs
                     if (q.y0 <= p.y1 + kGapY && p.y0 <= q.y1 + kGapY)
                         parent[find(order[b])] = find(order[a]);
                 }
-            std::vector<float> g0(boxes.size(), 1e9f), g1(boxes.size(), -1e9f);
-            for (size_t i = 0; i < boxes.size(); ++i)
+            std::vector<float> g0(boxes.size(), 1e9f), g1(boxes.size(), -1e9f), h0(boxes.size(), 1e9f),
+                h1(boxes.size(), -1e9f);
+            const auto extents = [&]
             {
-                const size_t r = find(i);
-                g0[r] = std::min(g0[r], boxes[i].x0);
-                g1[r] = std::max(g1[r], boxes[i].x1);
+                std::fill(g0.begin(), g0.end(), 1e9f), std::fill(g1.begin(), g1.end(), -1e9f);
+                std::fill(h0.begin(), h0.end(), 1e9f), std::fill(h1.begin(), h1.end(), -1e9f);
+                for (size_t i = 0; i < boxes.size(); ++i)
+                {
+                    const size_t r = find(i);
+                    g0[r] = std::min(g0[r], boxes[i].x0), g1[r] = std::max(g1[r], boxes[i].x1);
+                    h0[r] = std::min(h0[r], boxes[i].y0), h1[r] = std::max(h1[r], boxes[i].y1);
+                }
+            };
+            extents();
+            // A piece wholly inside a large box is its content (the custom duel's menu, the text on its panel): it
+            // joins it. (Not one reaching out of it: the story's name panel, joined to the portrait beside the speaker.)
+            for (size_t l = 0; l < boxes.size(); ++l)
+            {
+                if (!large(boxes[l]))
+                    continue;
+                const Box &L = boxes[l];
+                for (size_t i = 0; i < boxes.size(); ++i)
+                    if (const size_t r = find(i); r == i && r != find(l) && g0[r] >= L.x0 - 1.0f && g1[r] <= L.x1 + 1.0f &&
+                                                  h0[r] >= L.y0 - 1.0f && h1[r] <= L.y1 + 1.0f)
+                        parent[r] = find(l);
             }
+            extents();
             std::vector<float> anchor(boxes.size());
             for (size_t i = 0; i < boxes.size(); ++i)
             {
