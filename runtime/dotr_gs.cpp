@@ -1660,6 +1660,22 @@ namespace dotr::gs
             r.clearClip();
             r.draw(a, kIdentity, quad, 6, nullptr);
         }
+        // Higher frame rates (the Video tab's frame rate, not the game's): the frames shown between two of the game's
+        // (it publishes about 30 a second) drawn with each triangle between where the two frames had it. The draws come
+        // as the GS packets made them, with no object behind them, so a triangle is known again by its draw's look (the
+        // texture, the blending, the buffer's format, the path, the vertex count), how many draws of that look came before it in
+        // the frame and its place in the draw. A draw whose vertex count changed (the VU1's clipping, other text) is not
+        // matched: it is shown where the newer frame has it.
+        const bool track = r.interpolating();
+        std::unordered_map<uint64_t, uint32_t> looks;
+        std::vector<uint64_t> ids;
+        const auto mix = [](uint64_t x)
+        {
+            x += 0x9e3779b97f4a7c15ull;
+            x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
+            x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
+            return x ^ (x >> 31);
+        };
         size_t drawIndex = 0;
         for (PendingDraw &d : g_pending)
         {
@@ -1669,7 +1685,25 @@ namespace dotr::gs
             if (std::any_of(skips.begin(), skips.end(), [&](const auto &s) { return drawIndex >= s.first && drawIndex <= s.second; }))
                 continue;
             r.setClip(d.clip[0], d.clip[1], d.clip[2], d.clip[3]);
-            r.draw(d.material, kIdentity, d.vertices.data(), static_cast<uint32_t>(d.vertices.size()), d.texture);
+            const uint32_t count = static_cast<uint32_t>(d.vertices.size());
+            if (!track || d.material.lines || count % 3u != 0u)
+            {
+                r.draw(d.material, kIdentity, d.vertices.data(), count, d.texture);
+                continue;
+            }
+            const Material &m = d.material;
+            uint64_t look = mix(m.tex0);
+            look = mix(look ^ (d.frame & ~0x1ffull)); // not FBP: the frame's two buffers take turns
+            look = mix(look ^ (uint64_t(m.blendA) | uint64_t(m.blendB) << 4 | uint64_t(m.blendC) << 8 |
+                               uint64_t(m.blendD) << 12 | uint64_t(m.blendFix) << 16 | uint64_t(m.textured ? 1 : 0) << 24 |
+                               uint64_t(m.depthTest ? 1 : 0) << 25 | uint64_t(m.gsBlend ? 1 : 0) << 26 |
+                               uint64_t(d.path) << 28 | uint64_t(count) << 32));
+            look = mix(look ^ m.target);
+            const uint64_t draw = mix(look ^ uint64_t(looks[look]++) << 40);
+            ids.resize(count / 3u);
+            for (uint32_t t = 0; t < count / 3u; ++t)
+                ids[t] = mix(draw + t) | 1u;
+            r.drawTracked(d.material, d.vertices.data(), count, d.texture, ids.data());
         }
         r.clearClip();
         r.endFrame();
