@@ -138,6 +138,12 @@ def fingerprint(*items):
     return hashlib.sha1(json.dumps(items, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
+def built_stamp_name():
+    """game/built_<VERSION>.ini: the file recomplauncher.json's prepare lists as done (see write_built_from)."""
+    with open(os.path.join(ROOT, 'VERSION'), encoding='utf-8') as f:
+        return 'built_%s.ini' % f.read().strip()
+
+
 def file_stamp(path):
     try:
         st = os.stat(path)
@@ -728,9 +734,19 @@ class Build:
             except OSError:
                 pass
             text = 'version = dev\ncommit = %s\n' % commit
+        body = '\n'.join(l for l in text.splitlines() if l and not l.startswith('#')) + '\n'
         with open(os.path.join(self.game, 'built_from.ini'), 'w', encoding='utf-8', newline='\n') as f:
             f.write('# The YuGiOh_The_Duelists_Of_The_Roses_Recomp code this game folder was built from (tools/dotr_build.py writes this file).\n')
-            f.write('\n'.join(l for l in text.splitlines() if l and not l.startswith('#')) + '\n')
+            f.write(body)
+        # The same, named after the version: recomplauncher.json's prepare waits for this one (its done), so after an
+        # update RecompLauncher finds it missing and builds the game again. Older versions' files are removed.
+        name = built_stamp_name()
+        for old in os.listdir(self.game):
+            if re.fullmatch(r'built_\d[\w.\-]*\.ini', old) and old != name:
+                os.remove(os.path.join(self.game, old))
+        with open(os.path.join(self.game, name), 'w', encoding='utf-8', newline='\n') as f:
+            f.write('# The game folder is built from this version (tools/dotr_build.py; RecompLauncher waits for this file).\n')
+            f.write(body)
 
     def outputs_present(self, step):
         expected = {

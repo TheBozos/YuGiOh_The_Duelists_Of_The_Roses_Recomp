@@ -428,6 +428,18 @@ class CleanEnvironmentTests(unittest.TestCase):
 class RecompLauncherTests(unittest.TestCase):
     """recomplauncher.json (RecompLauncher's manifest, recomplauncher.com/sdk) and what it runs."""
 
+    def test_built_stamps(self):
+        # A build writes built_from.ini (Duelists Launcher) and built_<VERSION>.ini (RecompLauncher's done), and
+        # removes an older version's file: after an update, RecompLauncher finds its done file missing and rebuilds.
+        with tempfile.TemporaryDirectory() as game:
+            Path(game, 'built_0.1.4.ini').write_text('version = 0.1.4\n', encoding='utf-8')
+            Path(game, 'built_from.ini').write_text('version = 0.1.4\n', encoding='utf-8')
+            dotr_build.Build.write_built_from(SimpleNamespace(game=game))
+            names = sorted(os.listdir(game))
+            self.assertEqual(names, sorted(['built_from.ini', dotr_build.built_stamp_name()]))
+            self.assertEqual(Path(game, 'built_from.ini').read_text(encoding='utf-8').splitlines()[1:],
+                             Path(game, dotr_build.built_stamp_name()).read_text(encoding='utf-8').splitlines()[1:])
+
     def manifest(self):
         return json.loads((ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))
 
@@ -490,7 +502,10 @@ class RecompLauncherTests(unittest.TestCase):
         for flag in (a.split('=', 1)[0] for a in prepare['args'] if a.startswith('--')):
             self.assertIn(flag, help_text)
         self.assertIn('--progress-lines', prepare['args'])
-        self.assertEqual(prepare['done'], ['{install}/game/built_from.ini'])
+        # Named after the version, so RecompLauncher builds the game again after an update (bump it with VERSION).
+        version = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
+        self.assertEqual(prepare['done'], ['{install}/game/built_%s.ini' % version])
+        self.assertEqual(dotr_build.built_stamp_name(), 'built_%s.ini' % version)
         self.assertEqual(start['program'], ['game/' + dotr_build.GAME_EXE + '.exe', 'game/' + dotr_build.GAME_EXE])
         self.assertEqual(set(m['system']), {'windows'})  # Windows first; Linux later
         # The game folder holds the prepared ELF (dotr.elf), the symbol map and disc.iso, not the disc's SLUS_205.15.

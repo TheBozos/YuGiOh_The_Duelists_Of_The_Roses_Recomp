@@ -4,6 +4,12 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- After an update, the game could still be the previous version's: Duelists Launcher's Play started the game built
+  before the update until you pressed Rebuild now, and RecompLauncher did not build it again at all. That kept the
+  fixes out (such as the hand's cards in 0.1.4). Play now builds the game again first (only what changed), and
+  RecompLauncher rebuilds it after each update.
+
 ## [0.1.5] - 2026-12-06
 
 ### Fixed
