@@ -51,4 +51,14 @@ namespace dotr::gs
     void dropFrame();
     void state(bozo::state::Archive &a); // save states: the GS registers modelled, VIF1's pending kick
     bozo::render::Screen screen();
+
+    // Widescreen (the Video tab's, or DOTR_WIDESCREEN=1): the 3D view drawn 4/3 wider into the same 640 x 448 frame
+    // (dotr_port.cpp's native site narrows the screen matrix's x scale 3/4), the frame shown 16:9, and the 2D (the
+    // panels, the hand, the text) narrowed 3/4 about the screen edge each piece is near (publish), so it keeps its shape
+    // and sits at the 16:9 picture's edges.
+    extern bool (*widescreenWanted)(); // the Video tab's setting (dotr_main.cpp)
+    extern void (*widescreenShown)(bool); // the window's picture shape: 16:9 or the default 4:3
+    bool widescreenOn();
+    // The shape of the picture presented now (a movie's: 4:3), told to the window when it changes.
+    void showShape(bool wide);
 } // namespace dotr::gs

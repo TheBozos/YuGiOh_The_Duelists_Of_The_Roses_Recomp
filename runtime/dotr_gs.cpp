@@ -14,6 +14,7 @@
 #include "bozo/render/renderer.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -85,8 +86,11 @@ namespace dotr::gs
             uint32_t uv = 0, fog = 0xff;
             GsVertex queue[3];
             int queued = 0;
-            uint64_t batchKey[11] = {};
+            uint64_t batchKey[12] = {};
             bool batchOpen = false, skip = false;
+            // The GIF path of the qword being read (1 VU1's XGKICK, 2 VIF1 DIRECT, 3 the GIF channel) and the open batch's:
+            // widescreen tells the game's 3D (path 1) from its 2D by it.
+            int path = 0, batchPath = 0;
             Material material;
             // The open batch's texels are held to one sprite's (holdToSprite); inSprite while its triangles go in.
             bool spriteHeld = false, inSprite = false;
@@ -124,6 +128,7 @@ namespace dotr::gs
             std::vector<Vertex> vertices;
             std::shared_ptr<const bozo::render::Texture> texture;
             uint64_t frame = 0; // the FRAME register it was drawn with (its buffer: FBP, FBW, PSM, FBMSK)
+            int path = 0;       // the GIF path it came by (1 VU1, 2 VIF1 DIRECT, 3 the GIF channel; 0 the port's own)
         };
         std::vector<PendingDraw> g_pending;
 
@@ -161,7 +166,7 @@ namespace dotr::gs
             if (gs.batchOpen && !gs.batch.empty() && !gs.skip)
             {
                 PendingDraw d{{gs.clip[0], gs.clip[1], gs.clip[2], gs.clip[3]}, gs.material, std::move(gs.batch), gs.texture,
-                              gs.batchKey[8]};
+                              gs.batchKey[8], gs.batchPath};
                 if (gs.depthPass)
                 {
                     PendingDraw z = d;
@@ -281,13 +286,14 @@ namespace dotr::gs
             imageCut(); // (the texels it may read)
             const int c = context();
             const uint64_t attr = attributes();
-            const uint64_t key[11] = {attr & 0x7f8, gs.tex0[c], gs.tex1[c], gs.clamp[c], gs.alpha[c], gs.test[c], gs.zbuf[c],
-                                      gs.fogcol, gs.frame[c], gs.scissor[c], gs.xyoffset[c]};
-            if (gs.batchOpen && std::equal(key, key + 11, gs.batchKey))
+            const uint64_t key[12] = {attr & 0x7f8, gs.tex0[c], gs.tex1[c], gs.clamp[c], gs.alpha[c], gs.test[c], gs.zbuf[c],
+                                      gs.fogcol, gs.frame[c], gs.scissor[c], gs.xyoffset[c], static_cast<uint64_t>(gs.path)};
+            if (gs.batchOpen && std::equal(key, key + 12, gs.batchKey))
                 return;
             flush();
-            std::copy(key, key + 11, gs.batchKey);
+            std::copy(key, key + 12, gs.batchKey);
             gs.batchOpen = true;
+            gs.batchPath = gs.path;
             ++gs.batchSerial;
             gs.skip = false;
             Material m;
@@ -988,6 +994,7 @@ namespace dotr::gs
         // One qword through a GIF path: a tag, or the next item of the packet it opened (PACKED, REGLIST, IMAGE).
         void gifQword(GifPath &p, const uint64_t q[2])
         {
+            g_gs.path = &p == &g_path1 ? 1 : &p == &g_path2 ? 2 : 3;
             if (!p.inPacket)
             {
                 p.tag[0] = q[0];
@@ -1290,6 +1297,218 @@ namespace dotr::gs
                              std::vector<Vertex>(vertices, vertices + count), std::move(texture)});
     }
 
+    bool (*widescreenWanted)() = nullptr;
+    void (*widescreenShown)(bool) = nullptr;
+
+    bool widescreenOn()
+    {
+        static const bool forced = [] { const char *e = std::getenv("DOTR_WIDESCREEN"); return e && *e == '1'; }();
+        return forced || (widescreenWanted && widescreenWanted());
+    }
+
+    void showShape(bool wide)
+    {
+        static bool shown = false;
+        if (wide != shown && widescreenShown)
+            widescreenShown(wide);
+        shown = wide;
+    }
+
+    namespace
+    {
+        // A wide frame's 2D: the draws other than VU1's (path 1, the 3D), short of the whole width (a clear, a fade:
+        // stretched with the picture). They are put together into the pieces they make (their extents touching: a
+        // panel, its text, a card), and each piece is narrowed 3/4, which keeps its shape in the 16:9 picture, about the
+        // edge it is near: a piece left of the middle keeps its distance from the left edge, one to the right from the
+        // right edge, one in the middle stays there. In a frame without 3D a picture over the whole width (a backdrop)
+        // keeps its shape about the middle.
+        // The text is drawn into its own buffer (kTextImage, the screen's size), then put on the screen whole (a quad
+        // over the screen reading it 1:1): the text draws join the pieces where they are in the buffer, and each such
+        // copy becomes one quad per piece's text (drawn in the buffer since its last clear), moved with its piece. The
+        // hand's cards are drawn in their own buffer, then each put on the screen as a quad: that quad is a piece.
+        // The buffer keeps its text from frame to frame until the game clears it: the text drawn in earlier frames
+        // (g_textKept, its extents) joins the pieces too.
+        std::vector<std::array<float, 4>> g_textKept;
+
+        void adaptWide(std::vector<PendingDraw> &draws, const bozo::render::Screen &s)
+        {
+            const float left = s.originX, right = s.originX + s.width, w = s.width, top = s.originY, h = s.height;
+            const bool scene = std::any_of(draws.begin(), draws.end(), [](const PendingDraw &d) { return d.path == 1; });
+            struct Box { size_t draw; float x0, y0, x1, y1; bool text; };
+            struct Copy { size_t draw, first, end; }; // a text copy: the text boxes [first, end) since the buffer's clear
+            std::vector<Box> boxes;
+            std::vector<Copy> copies;
+            std::vector<size_t> textBoxes; // indices into boxes, since the text buffer's last clear
+            std::vector<std::vector<size_t>> textRuns;
+            for (const auto &r : g_textKept)
+            {
+                textBoxes.push_back(boxes.size());
+                boxes.push_back({draws.size(), r[0], r[1], r[2], r[3], true});
+            }
+            for (size_t i = 0; i < draws.size(); ++i)
+            {
+                PendingDraw &d = draws[i];
+                const Material &m = d.material;
+                if (d.path == 1 && m.target)
+                {
+                    // The 3D drawn into an off-screen buffer (a monster's model in the hand's chosen card, in the duel
+                    // field's summon), put on the screen later as 2D: the view's narrowing undone (about the screen
+                    // matrix's centre, the screen's middle), the 2D copy is narrowed with its piece.
+                    const float cx = left + w * 0.5f;
+                    for (Vertex &v : d.vertices)
+                        v.x = cx + (v.x - cx) / 0.75f;
+                    continue;
+                }
+                if (d.path == 1 || d.vertices.empty())
+                    continue;
+                Box b{i, 1e9f, 1e9f, -1e9f, -1e9f, false};
+                for (const Vertex &v : d.vertices)
+                    b.x0 = std::min(b.x0, v.x), b.x1 = std::max(b.x1, v.x), b.y0 = std::min(b.y0, v.y), b.y1 = std::max(b.y1, v.y);
+                const bool whole = b.x0 <= left + 0.5f && b.x1 >= right - 0.5f;
+                if (m.target)
+                {
+                    if (m.target != kTextImage || m.targetWidth != w || m.targetHeight != h)
+                        continue; // (the cards' buffer: its quads on the screen are the pieces)
+                    if (whole)
+                        textBoxes.clear(); // (a clear)
+                    else
+                    {
+                        b.text = true;
+                        textBoxes.push_back(boxes.size());
+                        boxes.push_back(b);
+                    }
+                    continue;
+                }
+                if (m.fromFrame && m.source == kTextImage && whole && b.y0 <= top + 0.5f && b.y1 >= top + h - 0.5f)
+                {
+                    // The text put on the screen 1:1 (u, v the screen's place in the buffer).
+                    bool oneToOne = true;
+                    for (const Vertex &v : d.vertices)
+                        oneToOne = oneToOne && std::fabs((v.x - left) / w - v.u) < 0.01f && std::fabs((v.y - top) / h - v.v) < 0.01f;
+                    if (oneToOne)
+                    {
+                        copies.push_back({i, textRuns.size(), 0});
+                        textRuns.push_back(textBoxes);
+                        continue;
+                    }
+                }
+                if (m.fromFrame && m.source != kTextImage && m.source != kCardImage)
+                    continue; // (the frame read back)
+                // Placed by the game through the screen matrix (narrowed with the 3D already): the hand's cards (their
+                // buffer's copies) and what is drawn at a depth of the scene (not 0, short of the 2D's ~0xfffff8: the
+                // chosen card's frame, the field's card pictures).
+                if ((m.fromFrame && m.source == kCardImage) ||
+                    (d.vertices[0].z > 0.0f && d.vertices[0].z < static_cast<float>(0xfff000)))
+                    continue;
+                if (whole)
+                {
+                    if (!scene && m.textured && !m.fromFrame)
+                    {
+                        const float cx = left + w * 0.5f;
+                        for (Vertex &v : d.vertices)
+                            v.x = cx + (v.x - cx) * 0.75f;
+                    }
+                    continue;
+                }
+                boxes.push_back(b);
+            }
+            g_textKept.clear();
+            for (size_t k : textBoxes)
+                g_textKept.push_back({boxes[k].x0, boxes[k].y0, boxes[k].x1, boxes[k].y1});
+            if (boxes.empty())
+                return;
+            // The pieces: boxes whose extents touch (sorted by their left edge).
+            std::vector<size_t> order(boxes.size());
+            for (size_t i = 0; i < order.size(); ++i)
+                order[i] = i;
+            std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return boxes[a].x0 < boxes[b].x0; });
+            std::vector<size_t> parent(boxes.size());
+            for (size_t i = 0; i < parent.size(); ++i)
+                parent[i] = i;
+            const auto find = [&](size_t i) { while (parent[i] != i) i = parent[i] = parent[parent[i]]; return i; };
+            constexpr float kGapX = 10.0f, kGapY = 2.0f;
+            for (size_t a = 0; a < order.size(); ++a)
+                for (size_t b = a + 1; b < order.size() && boxes[order[b]].x0 <= boxes[order[a]].x1 + kGapX; ++b)
+                {
+                    const Box &p = boxes[order[a]], &q = boxes[order[b]];
+                    if (q.y0 <= p.y1 + kGapY && p.y0 <= q.y1 + kGapY)
+                        parent[find(order[b])] = find(order[a]);
+                }
+            std::vector<float> g0(boxes.size(), 1e9f), g1(boxes.size(), -1e9f);
+            for (size_t i = 0; i < boxes.size(); ++i)
+            {
+                const size_t r = find(i);
+                g0[r] = std::min(g0[r], boxes[i].x0);
+                g1[r] = std::max(g1[r], boxes[i].x1);
+            }
+            std::vector<float> anchor(boxes.size());
+            for (size_t i = 0; i < boxes.size(); ++i)
+            {
+                const size_t r = find(i);
+                const float at = ((g0[r] + g1[r]) * 0.5f - left) / w;
+                anchor[i] = at < 0.4f ? left : at > 0.6f ? right : left + w * 0.5f;
+                if (boxes[i].text)
+                    continue; // (drawn in the buffer: its copy moves)
+                const auto in = [&](float x) { return anchor[i] + (x - anchor[i]) * 0.75f; };
+                PendingDraw &d = draws[boxes[i].draw];
+                for (Vertex &v : d.vertices)
+                    v.x = in(v.x);
+                d.clip[0] = in(d.clip[0]);
+                d.clip[2] = in(d.clip[2]);
+            }
+            // Each text copy: per piece, its text's rectangles (overlapping ones merged), each a quad of the buffer moved
+            // with the piece.
+            for (const Copy &c : copies)
+            {
+                PendingDraw &d = draws[c.draw];
+                const Vertex like = d.vertices[0];
+                struct Rect { float x0, y0, x1, y1; size_t piece; float anchor; };
+                std::vector<Rect> rects;
+                for (size_t k : textRuns[c.first])
+                {
+                    const Box &b = boxes[k];
+                    rects.push_back({std::max(b.x0, left), std::max(b.y0, top), std::min(b.x1, right), std::min(b.y1, top + h),
+                                     find(k), anchor[k]});
+                }
+                for (bool merged = true; merged;)
+                {
+                    merged = false;
+                    for (size_t a = 0; a < rects.size() && !merged; ++a)
+                        for (size_t b = a + 1; b < rects.size() && !merged; ++b)
+                        {
+                            Rect &p = rects[a];
+                            const Rect &q = rects[b];
+                            if (p.piece != q.piece || q.x0 >= p.x1 || p.x0 >= q.x1 || q.y0 >= p.y1 || p.y0 >= q.y1)
+                                continue;
+                            p.x0 = std::min(p.x0, q.x0), p.y0 = std::min(p.y0, q.y0);
+                            p.x1 = std::max(p.x1, q.x1), p.y1 = std::max(p.y1, q.y1);
+                            rects.erase(rects.begin() + static_cast<std::ptrdiff_t>(b));
+                            merged = true;
+                        }
+                }
+                std::vector<Vertex> out;
+                out.reserve(rects.size() * 6);
+                for (const Rect &r : rects)
+                {
+                    if (r.x1 <= r.x0 || r.y1 <= r.y0)
+                        continue;
+                    const float xs[6] = {r.x0, r.x1, r.x0, r.x1, r.x1, r.x0}, ys[6] = {r.y0, r.y0, r.y1, r.y0, r.y1, r.y1};
+                    for (int k = 0; k < 6; ++k)
+                    {
+                        Vertex v = like;
+                        v.u = (xs[k] - left) / w;
+                        v.v = (ys[k] - top) / h;
+                        v.x = r.anchor + (xs[k] - r.anchor) * 0.75f;
+                        v.y = ys[k];
+                        out.push_back(v);
+                    }
+                }
+                d.vertices = std::move(out);
+                d.clip[0] = left, d.clip[1] = top, d.clip[2] = right, d.clip[3] = top + h;
+            }
+        }
+    } // namespace
+
     void publish()
     {
         imageCut(); // (a transfer that ended short: its rows kept by the frame's end)
@@ -1306,6 +1525,10 @@ namespace dotr::gs
         if (!g_open)
             r.beginFrame(s);
         static const float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        const bool wide = widescreenOn();
+        if (wide)
+            adaptWide(g_pending, s);
+        showShape(wide);
         // DOTR_DRAW_AT=<frame>: that frame's draws (material, extent, first colour, texture) on stdout.
         static const long long drawAt = [] { const char *e = std::getenv("DOTR_DRAW_AT"); return e ? std::atoll(e) : -1LL; }();
         if (static_cast<long long>(g_frames) == drawAt)
@@ -1319,9 +1542,9 @@ namespace dotr::gs
                     for (uint32_t t : d.texture->rgba)
                         alpha += t >> 24;
                 const Material &m = d.material;
-                std::printf("[dotr:draw] %s tex0 %016llx gs %d abcd %d%d%d%d fix %02x atest %d/%d/%02x ztest %d zw %d mask %x "
+                std::printf("[dotr:draw] p%d %s tex0 %016llx gs %d abcd %d%d%d%d fix %02x atest %d/%d/%02x ztest %d zw %d mask %x "
                             "near %d clamp %d%d fbp %x clip %.0f,%.0f-%.0f,%.0f: %zu vertices (%.1f,%.1f)-(%.1f,%.1f) z %.0f uv %.3f,%.3f rgba %08x; texture %ux%u mean alpha %llu\n",
-                            m.textured ? "textured" : "flat", (unsigned long long)m.tex0, m.gsBlend ? 1 : 0, m.blendA, m.blendB,
+                            d.path, m.textured ? "textured" : "flat", (unsigned long long)m.tex0, m.gsBlend ? 1 : 0, m.blendA, m.blendB,
                             m.blendC, m.blendD, m.blendFix, m.alphaTest ? 1 : 0, static_cast<int>(m.alphaFunc), m.alphaRef,
                             m.depthTest ? 1 : 0, m.depthWrite ? 1 : 0, m.colourMask, m.nearest ? 1 : 0, m.clampU ? 1 : 0, m.clampV ? 1 : 0,
                             static_cast<unsigned>(d.frame & 0x1ffu), d.clip[0], d.clip[1], d.clip[2], d.clip[3],
@@ -1382,6 +1605,8 @@ namespace dotr::gs
         for (PendingDraw &d : g_pending)
         {
             ++drawIndex;
+            if (d.vertices.empty())
+                continue;
             if (std::any_of(skips.begin(), skips.end(), [&](const auto &s) { return drawIndex >= s.first && drawIndex <= s.second; }))
                 continue;
             r.setClip(d.clip[0], d.clip[1], d.clip[2], d.clip[3]);

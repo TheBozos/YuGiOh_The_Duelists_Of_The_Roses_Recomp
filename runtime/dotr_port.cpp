@@ -6,6 +6,7 @@
 #include "dotr_port.h"
 #include "dotr_overlays.h"
 #include "dotr_gs.h"
+#include "dotr_functions.h"
 #include "bozo/ee/dispatcher.h"
 
 #include <cstdio>
@@ -48,6 +49,80 @@ namespace dotr
             told = true;
             returnValue(ctx, 0);
         }
+
+        // A float's bits times k (positive: the register's upper half stays zero).
+        uint64_t scaledFloat(uint32_t bits, float k)
+        {
+            float f;
+            std::memcpy(&f, &bits, 4);
+            f *= k;
+            std::memcpy(&bits, &f, 4);
+            return bits;
+        }
+
+        // Widescreen (dotr_gs.h): the screen matrix's build (0x20d8e0, a ViewScreenMatrix: f12 the screen distance, f13
+        // the x scale, the view record's +0x158 that the screen setup 0x20df40 sets; called by 0x20e9f0) with its x scale
+        // narrowed 3/4: the same view 4/3 wider in the frame, which the window then shows 16:9. (Not a native instruction
+        // site: an instruction handler turns on BozoEngine's native graphics, which retires the GS registers the game
+        // still writes.)
+        void screenMatrix(uint8_t *ram, R5900Context *ctx, Runtime *rt)
+        {
+            if (std::getenv("DOTR_VIEW_TRACE"))
+            {
+                const uint32_t v = ctx->r[16].uw[0] & 0x1ffffffu;
+                float f[8];
+                std::memcpy(f, ram + v + 0x150, 32);
+                std::printf("[dotr:view] %#x cx %.1f cy %.1f ax %.3f ay %.3f scrz %.1f w %.1f h %.1f f12 %.1f\n", v, f[0], f[1],
+                            f[2], f[3], f[4], f[5], f[6], *reinterpret_cast<const float *>(&ctx->fu[12]));
+            }
+            if (dotr::gs::widescreenOn())
+                ctx->fu[13] = static_cast<uint32_t>(scaledFloat(ctx->fu[13], 0.75f));
+            func_0x20d8e0(ram, ctx, rt);
+        }
+
+        // Widescreen: the scene's culling volume (0x1e6f90 builds its 8 corners on its stack from 320 x z / 800 across,
+        // 224 x z / 800 down, then has 0x20cf00 transform them): 4/3 wider, as the view is, or the sides of a wide frame
+        // (the map's land) were left out.
+        void cullCorners(uint8_t *ram, R5900Context *ctx, Runtime *rt)
+        {
+            if (std::getenv("DOTR_VIEW_TRACE"))
+                std::printf("[dotr:cull] 0x20cf00 from %#x, %u points at %#x\n", ctx->r[31].uw[0], ctx->r[7].uw[0], ctx->r[4].uw[0]);
+            if (ctx->r[31].uw[0] == 0x1e72d0u && ctx->r[7].uw[0] == 8 && dotr::gs::widescreenOn())
+                for (uint32_t k = 0; k < 8; ++k)
+                {
+                    uint8_t *x = ram + ((ctx->r[4].uw[0] + k * 16u) & 0x1ffffffu);
+                    uint32_t bits;
+                    std::memcpy(&bits, x, 4);
+                    bits = static_cast<uint32_t>(scaledFloat(bits & 0x7fffffffu, 4.0f / 3.0f)) | (bits & 0x80000000u);
+                    std::memcpy(x, &bits, 4);
+                }
+            func_0x20cf00(ram, ctx, rt);
+        }
+
+        // Widescreen: the test of a model's bounding sphere against the current view (0x20ede0: the view's width +0x164
+        // and its corner distance +0x18c, w^2 / 4 + scrz^2, from 0x20e360) run with the view 4/3 wider, as it is drawn:
+        // with the 4:3 width the map's land at the wide frame's sides was left out.
+        void sphereVisible(uint8_t *ram, R5900Context *ctx, Runtime *rt)
+        {
+            if (!dotr::gs::widescreenOn())
+            {
+                func_0x20ede0(ram, ctx, rt);
+                return;
+            }
+            uint32_t index;
+            std::memcpy(&index, ram + 0x32a240, 4);
+            uint8_t *view = ram + ((0x32a2a0u + index * 0x1a0u) & 0x1ffffffu);
+            float w, scrz, corner;
+            std::memcpy(&w, view + 0x164, 4);
+            std::memcpy(&scrz, view + 0x160, 4);
+            std::memcpy(&corner, view + 0x18c, 4);
+            const float wide = w * 4.0f / 3.0f, wideCorner = wide * wide / 4.0f + scrz * scrz;
+            std::memcpy(view + 0x164, &wide, 4);
+            std::memcpy(view + 0x18c, &wideCorner, 4);
+            func_0x20ede0(ram, ctx, rt);
+            std::memcpy(view + 0x164, &w, 4);
+            std::memcpy(view + 0x18c, &corner, 4);
+        }
     } // namespace
 
     void installOverlays(Runtime &rt)
@@ -64,6 +139,9 @@ namespace dotr
     void install(Runtime &rt, bozo::port::Registry &registry, bozo::libs::Libraries &libraries)
     {
         dotr::gs::install(rt, registry);
+        registry.registerFunction(0x20d8e0, screenMatrix); // the screen matrix (widescreen)
+        registry.registerFunction(0x20cf00, cullCorners);  // the scene's culling corners (widescreen)
+        registry.registerFunction(0x20ede0, sphereVisible); // a model's visibility test (widescreen)
         registry.registerFunction(0x186fc8, noDevice); // sceDevVif0Reset
         registry.registerFunction(0x1885c8, noDevice); // sceVpu0Reset
         registry.registerFunction(0x186bd0, noDevice); // sceDevVu0Reset (VU0 FBRST bit 1)

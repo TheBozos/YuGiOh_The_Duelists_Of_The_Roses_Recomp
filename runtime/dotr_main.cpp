@@ -8,6 +8,7 @@
 #include "bozo/host/free_host.h"
 #include "bozo/port.h"
 #include "dotr_crash.h"
+#include "dotr_gs.h"
 #include "dotr_functions.h"
 #include "dotr_port.h"
 #include <algorithm>
@@ -333,6 +334,10 @@ int main(int argc, char **argv)
 #endif
         }
         bozo::app::video::loadAtStartup(windowOptions.width, windowOptions.height);
+        // Widescreen in the Video tab: the 3D view widened, the frame shown 16:9, the 2D kept at the edges (dotr_gs.h).
+        bozo::app::video::offerWidescreen(true);
+        dotr::gs::widescreenWanted = [] { return bozo::app::video::shared().applied.widescreen; };
+        dotr::gs::widescreenShown = [](bool wide) { bozo::app::setPictureAspect(wide ? 16.0f / 9.0f : 0.0f); };
         if (windowOptions.fullscreen)
             bozo::app::video::edited().mode = bozo::app::video::WindowMode::Borderless;
         windowOptions.videoSettings = true;

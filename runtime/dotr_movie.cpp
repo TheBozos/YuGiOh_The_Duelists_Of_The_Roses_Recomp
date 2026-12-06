@@ -48,6 +48,7 @@ namespace dotr
         void showPicture()
         {
             dotr::gs::dropFrame();
+            dotr::gs::showShape(false); // (the movies are 4:3)
             std::shared_ptr<const bozo::render::Texture> picture;
             {
                 std::lock_guard<std::mutex> lock(g_mutex);
