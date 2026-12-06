@@ -1337,7 +1337,9 @@ namespace dotr::gs
         void adaptWide(std::vector<PendingDraw> &draws, const bozo::render::Screen &s)
         {
             const float left = s.originX, right = s.originX + s.width, w = s.width, top = s.originY, h = s.height;
-            const bool scene = std::any_of(draws.begin(), draws.end(), [](const PendingDraw &d) { return d.path == 1; });
+            // (3D on the screen: not the main menu's gems, drawn into the text buffer, which leave its backdrop a picture.)
+            const bool scene = std::any_of(draws.begin(), draws.end(),
+                                           [](const PendingDraw &d) { return d.path == 1 && !d.material.target; });
             struct Box { size_t draw; float x0, y0, x1, y1; bool text; };
             struct Copy { size_t draw, first, end; }; // a text copy: the text boxes [first, end) since the buffer's clear
             std::vector<Box> boxes;
@@ -1497,7 +1499,8 @@ namespace dotr::gs
                 anchor[i] = at < 0.4f ? left : at > 0.6f ? right : left + w * 0.5f;
                 // A wide piece about the middle but far nearer one edge (the map's deck panel) keeps to that edge.
                 const float marginLeft = g0[r] - left, marginRight = right - g1[r];
-                const bool wide = g1[r] - g0[r] > 0.6f * w;
+                // (Not a piece over the whole screen, a few pixels from each edge: the deck editor stays about the middle.)
+                const bool wide = g1[r] - g0[r] > 0.6f * w && std::max(marginLeft, marginRight) > 0.1f * w;
                 if (wide && anchor[i] == left + w * 0.5f && marginLeft < 0.5f * marginRight)
                     anchor[i] = left;
                 else if (wide && anchor[i] == left + w * 0.5f && marginRight < 0.5f * marginLeft)
