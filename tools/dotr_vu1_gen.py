@@ -308,7 +308,12 @@ def emit_program(name, mem, labels, lines):
     # read need the exact (flag-setting) arithmetic, the rest take the fast path. Where a branch, an entry or a
     # subroutine's return lands inside such a window, which pair ran 4 cycles back is not known here: the whole
     # program stays exact. (A JR's target is a subroutine's return, past a BAL / JALR, counted as a target: BoF's
-    # programs jump through vi1 only, set by BAL vi1.)
+    # programs jump through vi1 only, set by BAL vi1.) A target exactly 4 pairs back is known, though: whatever jumped
+    # there, the pair 4 cycles back is that target; when it sets the flags itself (an FMAC operation), its own flags
+    # are the ones read. DOTR's three loops that test a sign with FSAND start that way (`SUB.y vf31, ...` at 0x1248,
+    # 0x1948 and 0x3ce0, read at 0x1268, 0x1968 and 0x3d00); held to exact for that, the whole program was exact, and
+    # its flags were half of the game thread in a duel's battle scenes.
+    sets_flags = re.compile(r"\b(add|sub|mul|madd|msub)\(ctx, ")
     exact = set()
     if uses_mac:
         targets = set(entries)
@@ -320,7 +325,11 @@ def emit_program(name, mem, labels, lines):
         for pc, q in pairs.items():
             if q.reads_mac:
                 window = {pc - 8 * k for k in range(0, 6)}
-                if (window - {pc - 40}) & targets:
+                inside = (window - {pc - 40}) & targets
+                back = pairs.get(pc - 32)
+                if inside == {pc - 32} and back is not None and any(sets_flags.search(b) for b in back.ubody):
+                    inside = set()
+                if inside:
                     exact = set(pairs)
                     break
                 exact |= window

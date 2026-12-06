@@ -4,6 +4,10 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- Battles in a duel slowed down on some PCs (the cards' fight over the pink background), and their picture and sound
+  stuttered with it. The game's 3D work there now takes about a third less time.
+
 ## [0.1.4] - 2026-12-05
 
 ### Fixed

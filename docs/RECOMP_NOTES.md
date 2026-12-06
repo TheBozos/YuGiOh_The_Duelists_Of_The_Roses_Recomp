@@ -474,6 +474,26 @@ pictures with an empty lower panel: no ATK/DEF. PCSX2 shows the whole card.
 - PCSX2 driven by a pnach cheat over scePadRead (0x192b38) instead of the virtual pad, which dropped most START
   presses: a port pad script plays unchanged (the reads line up with the port's frames).
 
+### Slow battles (fixed 2026-12-06)
+
+Reported on 0.1.4: "visual and sound bugs during battle phase" (Ryzen 7 5700X, Radeon RX 6800). The player's log has no
+error, but stretches of 34-47 game frames a second: the game falls behind, and its picture and sound with it. The
+battle itself matches PCSX2 (the tutorial's battles: the pink and blue backgrounds, the cards, the fades are the
+game's).
+
+- Uncapped (`PS2X_FAST_FORWARD=unlimited PS2X_FAST_FORWARD_AT=0-100000`, `--hidden`), the tutorial runs at 100-170
+  game frames a second on a Ryzen 7 7800X3D, but its battle close-ups (frames 12,485-12,753 and 13,397-13,539 of the
+  practice duel's pad script) at 64-70: a slower core falls under 60 there.
+- Everything is on one thread (the game, VU1, the GS writer). Sampled (a thread suspended about 500 times a second,
+  its RIP against `nm`), half of it was `dotr_vu1_main`, every FMAC operation through the exact path with its MAC and
+  status flags. The flags are read in six places (FSAND `& 2`, the sign, 4 pairs after a `SUB.y`), but three of those
+  loops start at the SUB itself: a branch target in the reader's window, so `tools/dotr_vu1_gen.py` kept the whole
+  program exact. A target exactly 4 pairs back whose pair sets the flags itself is now accepted: 30 operations stay
+  exact, 1061 take the flag-free path (`fast_*`, dotr_vu1.h).
+- The battle close-ups now run at 93-98 uncapped (`dotr_vu1_main` a quarter of the thread; next: the VIF unpacks, the
+  GS writer, texture uploads). Over 130 captures of the tutorial's battles, 124 are identical; the other 6 are the
+  same scenes a frame or two apart (a fade, the text box sliding in).
+
 ## Stages
 
 1. Extract the disc (`scripts/extract_iso.sh`), check the executable. Done read-only; SHA-1 verified.
