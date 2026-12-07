@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <set>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -1601,6 +1602,31 @@ namespace dotr::gs
         {
             const char *file = std::getenv("DOTR_GSMEM_FILE");
             dotr::tex::dumpMemory(file ? file : "dotr_gsmem.bin");
+        }
+        // DOTR_RAM_AT=<frame>[,<frame>...]: the EE's 32 MB at those frames to DOTR_RAM_FILE (default dotr_ram) + _<frame>.bin.
+        static const std::vector<long long> ramAt = []
+        {
+            std::vector<long long> out;
+            if (const char *e = std::getenv("DOTR_RAM_AT"))
+                for (const char *p = e; *p;)
+                {
+                    char *end = nullptr;
+                    out.push_back(std::strtoll(p, &end, 10));
+                    p = *end == ',' ? end + 1 : end;
+                    if (end == p && *p)
+                        break;
+                }
+            return out;
+        }();
+        if (g_rt && std::find(ramAt.begin(), ramAt.end(), static_cast<long long>(g_frames)) != ramAt.end())
+        {
+            const char *base = std::getenv("DOTR_RAM_FILE");
+            const std::string name = std::string(base ? base : "dotr_ram") + "_" + std::to_string(g_frames) + ".bin";
+            if (FILE *f = std::fopen(name.c_str(), "wb"))
+            {
+                std::fwrite(g_rt->memory.ram(), 1, 32u << 20, f);
+                std::fclose(f);
+            }
         }
         auto &r = bozo::render::Renderer::instance();
         const bozo::render::Screen s = screen();

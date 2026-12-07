@@ -4,6 +4,12 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- Widescreen: a 16:9 picture with more of the map and the field at the sides, the menus and panels kept at the
+  picture's edges (settings window, Video, or the game's OPTION window).
+- A smooth frame rate (experimental): the monitor's refresh, with frames drawn between the game's.
+- The game's OPTION window (on the map, SYSTEM panel) has Widescreen, Frame Rate and Quit Game rows under its own.
+
 ## [0.1.6] - 2026-12-06
 
 ### Fixed

@@ -6,6 +6,7 @@
 #include "dotr_port.h"
 #include "dotr_overlays.h"
 #include "dotr_gs.h"
+#include "dotr_menu.h"
 #include "dotr_functions.h"
 #include "bozo/ee/dispatcher.h"
 
@@ -139,6 +140,7 @@ namespace dotr
         registry.registerFunction(0x186bd0, noDevice); // sceDevVu0Reset (VU0 FBRST bit 1)
         if (const char *e = std::getenv("DOTR_SKIP_MOVIES"); e && *e == '1')
             registry.registerFunction(0x242470, skipMovie); // the movie player
+        dotr::menu::install(registry); // the port's rows in the OPTION window
         installMovie(registry);
         registry.registerFunction(0x184ff8, setDefClear); // sceGsSetDefClear: the packet's size returned
         installAudio(libraries);

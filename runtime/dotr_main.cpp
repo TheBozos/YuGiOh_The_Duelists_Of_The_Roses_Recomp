@@ -9,6 +9,7 @@
 #include "bozo/port.h"
 #include "dotr_crash.h"
 #include "dotr_gs.h"
+#include "dotr_menu.h"
 #include "dotr_functions.h"
 #include "dotr_port.h"
 #include <algorithm>
@@ -235,6 +236,8 @@ int main(int argc, char **argv)
                 last[k] = v;
             }
         }
+        if (dotr::menu::takeQuitRequest()) // the OPTION window's Quit Game
+            host.requestStop();
         pacer.frameEnd();
         if (f % 60 == 0)
             std::printf("[dotr] frame=%llu pc=%x cycles=%llu\n", (unsigned long long)f, ctx->pc,
@@ -337,6 +340,16 @@ int main(int argc, char **argv)
         // Widescreen in the Video tab: the 3D view widened, the frame shown 16:9, the 2D kept at the edges (dotr_gs.h).
         bozo::app::video::offerWidescreen(true);
         dotr::gs::widescreenWanted = [] { return bozo::app::video::shared().applied.widescreen; };
+        // The OPTION window's Widescreen and Frame Rate rows (runtime/dotr_menu.h): the Video tab's, from the game's thread.
+        dotr::menu::setAccess({[] { return bozo::app::video::shared().applied.widescreen; },
+                               [] { return bozo::app::video::shared().applied.frameRate != 0; },
+                               [](bool wide, bool smooth)
+                               {
+                                   bozo::app::video::Settings next = bozo::app::video::shared().applied;
+                                   next.widescreen = wide;
+                                   next.frameRate = smooth ? -1 : 0;
+                                   bozo::app::video::post(next, true);
+                               }});
         dotr::gs::widescreenShown = [](bool wide) { bozo::app::setPictureAspect(wide ? 16.0f / 9.0f : 0.0f); };
         if (windowOptions.fullscreen)
             bozo::app::video::edited().mode = bozo::app::video::WindowMode::Borderless;

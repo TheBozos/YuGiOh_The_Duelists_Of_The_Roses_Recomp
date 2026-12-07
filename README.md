@@ -56,6 +56,11 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 Nothing of the game is in the download. Saves (the memory cards) and settings stay in
 `%APPDATA%\YuGiOh_The_Duelists_Of_The_Roses_Recomp`. The launcher offers updates.
 
+**Options.** On the map, the SYSTEM panel's **OPTION** window has the port's rows under the game's own:
+**Widescreen** (On: a 16:9 picture, the menus kept at its edges), **Frame Rate** (Smooth: the monitor's refresh, the
+frames between the game's drawn in between; experimental) and **Quit Game**. ✕ applies them, ○ leaves them as they
+were. The same video settings, and more, are in the settings window (F2, Video).
+
 **Mods.** Fan patches that change the game's data (card pictures, 3D models, text), such as the original Japanese
 artwork restoration, go in the launcher's **Mods** tab: **Add a patch…** (a `.ppf` made for the North American
 `.iso`), then **Apply**. The launcher makes a patched copy of your disc in the game folder (about a minute and 2 GB)
