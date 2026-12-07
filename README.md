@@ -41,7 +41,7 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Gameplay (dueling, the campaign), the stages' sky and far ground (VU1's clipper) | ✅ |
 | Save states (command line and window) | ✅ |
 | Memory-card saves (the save after the ending written to a card folder, Continue loads it) | ✅ |
-| Player release: Duelists Launcher, the offline build kit, `tools/dotr_build.py`, `tools/make_release.py`; 0.1.6 published (Windows and Linux) | ✅ |
+| Player release: Duelists Launcher, the offline build kit, `tools/dotr_build.py`, `tools/make_release.py`; 0.2.0 published (Windows and Linux) | ✅ |
 | Linux build and release (`-linux.tar.gz`): prepared from the disc and played headless in a container; the same game RAM as Windows, byte for byte | ✅ |
 
 ## Play (the release)

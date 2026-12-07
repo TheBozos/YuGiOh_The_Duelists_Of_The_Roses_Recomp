@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
 ### Added
 - Widescreen: a 16:9 picture with more of the map and the field at the sides, the menus and panels kept at the
   picture's edges (settings window, Video, or the game's OPTION window).
