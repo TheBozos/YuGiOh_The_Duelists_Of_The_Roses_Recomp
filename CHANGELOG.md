@@ -4,6 +4,12 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-07
+
+### Fixed
+- Widescreen: the clouds behind the story's pictures shimmered at the sides of the screen, outside the 4:3 picture,
+  with a seam at its edges. They now stretch across the whole width in one piece.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added
