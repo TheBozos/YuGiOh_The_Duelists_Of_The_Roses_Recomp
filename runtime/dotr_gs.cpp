@@ -1459,6 +1459,39 @@ namespace dotr::gs
                 g_textKept.push_back({boxes[k].x0, boxes[k].y0, boxes[k].x1, boxes[k].y1});
             if (boxes.empty())
                 return;
+            // A layer of sprites over the screen (the story's clouds: a few hundred drifting sprites of one texture, each
+            // a third of the screen): stretched with the picture, as a backdrop over the whole width is. Narrowed one by
+            // one, each about the edge it was nearest, the sides showed other clouds than the middle and changed as
+            // they drifted. (Eight sprites or more of one texture, a fifth of the width or more each, over most of it and
+            // piled on one another, covering their span three times over or more: the duel's panels share textures too,
+            // side by side, and are pieces.)
+            std::vector<bool> layer(boxes.size(), false);
+            {
+                struct Span { size_t count = 0; float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, area = 0; };
+                std::unordered_map<uint64_t, Span> spans;
+                const auto sprite = [&](const Box &b)
+                {
+                    return !b.text && b.draw < draws.size() && draws[b.draw].material.textured && b.x1 - b.x0 > 0.2f * w;
+                };
+                for (const Box &b : boxes)
+                    if (sprite(b))
+                    {
+                        Span &sp = spans[draws[b.draw].material.tex0];
+                        ++sp.count, sp.area += (b.x1 - b.x0) * (b.y1 - b.y0);
+                        sp.x0 = std::min(sp.x0, b.x0), sp.y0 = std::min(sp.y0, b.y0);
+                        sp.x1 = std::max(sp.x1, b.x1), sp.y1 = std::max(sp.y1, b.y1);
+                    }
+                // (Then every sprite of that texture, the small ones too: narrowed, one past the screen's edge was cut at
+                // the 4:3 edge.)
+                for (size_t i = 0; i < boxes.size(); ++i)
+                    if (const Box &b = boxes[i]; !b.text && b.draw < draws.size() && draws[b.draw].material.textured)
+                        if (const auto it = spans.find(draws[b.draw].material.tex0); it != spans.end())
+                        {
+                            const Span &sp = it->second;
+                            layer[i] = sp.count >= 8 && sp.x1 - sp.x0 > 0.8f * w &&
+                                       sp.area >= 3.0f * (sp.x1 - sp.x0) * (sp.y1 - sp.y0);
+                        }
+            }
             // The pieces: boxes whose extents touch (sorted by their left edge).
             std::vector<size_t> order(boxes.size());
             for (size_t i = 0; i < order.size(); ++i)
@@ -1478,6 +1511,8 @@ namespace dotr::gs
                 for (size_t b = a + 1; b < order.size() && boxes[order[b]].x0 <= boxes[order[a]].x1 + kGapX; ++b)
                 {
                     const Box &p = boxes[order[a]], &q = boxes[order[b]];
+                    if (layer[order[a]] || layer[order[b]])
+                        continue;
                     if (!p.text && !q.text && q.x0 > p.x1 + kPanelGapX)
                         continue;
                     if (large(p) || large(q))
@@ -1503,7 +1538,7 @@ namespace dotr::gs
             // joins it. (Not one reaching out of it: the story's name panel, joined to the portrait beside the speaker.)
             for (size_t l = 0; l < boxes.size(); ++l)
             {
-                if (!large(boxes[l]))
+                if (!large(boxes[l]) || layer[l])
                     continue;
                 const Box &L = boxes[l];
                 for (size_t i = 0; i < boxes.size(); ++i)
@@ -1530,8 +1565,8 @@ namespace dotr::gs
                     std::printf("[dotr:wide] box %zu %s %.1f,%.1f-%.1f,%.1f piece %zu %.1f-%.1f anchor %.0f\n", i,
                                 boxes[i].text ? "text" : "draw", boxes[i].x0, boxes[i].y0, boxes[i].x1, boxes[i].y1, r,
                                 g0[r], g1[r], anchor[i]);
-                if (boxes[i].text)
-                    continue; // (drawn in the buffer: its copy moves)
+                if (boxes[i].text || layer[i])
+                    continue; // (drawn in the buffer: its copy moves; a layer: stretched)
                 const auto in = [&](float x) { return anchor[i] + (x - anchor[i]) * 0.75f; };
                 PendingDraw &d = draws[boxes[i].draw];
                 for (Vertex &v : d.vertices)
