@@ -4,6 +4,13 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-08
+
+### Fixed
+- The music skipped a little every few seconds, each time the game read the next part of the song from the disc. It
+  now plays through without a break.
+- On NAME ENTRY the music skipped and sounded garbled while you typed. It now plays through as on a PS2.
+
 ## [0.2.1] - 2026-12-07
 
 ### Fixed
