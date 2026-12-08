@@ -179,6 +179,9 @@ int main(int argc, char **argv)
     // stream packet's callback runs inside the demux, on the calling thread, and its Nodata callback is the SDK's.
     host.libraries().mpegOptions = {.referenceLayout = false, .paced = false, .sdkNodata = true, .picturesAhead = 32,
                                     .sdkDemux = true, .callbacksOnCaller = true};
+    // The disc reads at once: with the drive's time, each music block read (512 KB, about 5 frames of a PS2 drive)
+    // leapt the game's clock within one frame, and the music, kept on the host's time, skipped ~90 ms at every read.
+    host.libraries().cd.driveTime = false;
     d.setFunctions(dotr_function_table, dotr_function_count, dotr_resume_table, dotr_resume_count);
     dotr::installOverlays(d.runtime());
     bozo::port::Registry registry;
@@ -239,6 +242,20 @@ int main(int argc, char **argv)
         if (dotr::menu::takeQuitRequest()) // the OPTION window's Quit Game
             host.requestStop();
         pacer.frameEnd();
+        // A frame longer than a field (the NAME ENTRY screen: about one in fifteen) took its fields of the EE clock,
+        // and the sound, made on that clock, with them; paced as one field, the sound ran ahead of the host's time and
+        // was cut (the music skipped ~0.3 s over a few seconds). The window waits the fields it took, as a PS2 does
+        // when a frame misses its vblank. The EE clock's fields against the frames paced, at most 4 more at a time.
+        if (window)
+        {
+            constexpr uint64_t kField = 294912000 / 60;
+            static uint64_t start = d.now(), paced = 0;
+            const uint64_t fields = (d.now() - start) / kField;
+            ++paced;
+            for (int extra = 0; paced < fields && extra < 4; ++extra, ++paced)
+                pacer.frameEnd();
+            paced = std::max(paced, fields > 4 ? fields - 4 : 0);
+        }
         if (f % 60 == 0)
             std::printf("[dotr] frame=%llu pc=%x cycles=%llu\n", (unsigned long long)f, ctx->pc,
                         (unsigned long long)d.now());
@@ -252,6 +269,9 @@ int main(int argc, char **argv)
 #ifdef DOTR_WITH_WINDOW
     bozo::app::DevicePad devices;
     bozo::app::AudioOptions audioOptions;
+    // DOTR_AUDIO_STATS=1: every 2 s on stderr, the sound queue's level, underruns and what was dropped.
+    if (const char *e = std::getenv("DOTR_AUDIO_STATS"); e && *e == '1')
+        audioOptions.stats = true;
     bozo::app::AudioDevice audio(audioOptions);
     if (window && options.padScript.empty())
         host.libraries().pad.input = &devices;
