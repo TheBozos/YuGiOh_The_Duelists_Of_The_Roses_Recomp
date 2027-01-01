@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.2.3] - 2027-01-01
+
 ### Fixed
 - The 3D view of a monster (Build Deck, a card's detail) tore the model into long spikes seen close. Monsters are whole
   at every distance.
