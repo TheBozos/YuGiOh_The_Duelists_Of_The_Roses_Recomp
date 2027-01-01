@@ -360,13 +360,17 @@ def emit_program(name, mem, labels, lines):
         p = pairs[pc]
         lines.append(f"    L_{pc:x}:")
         lines.append("    {")
-        if p.waitq:
+        # A DIV / SQRT / RSQRT issued while the divider is busy holds its pair until the earlier result lands: that
+        # result is in Q from this pair on, not lost. The skinned models' loops count on it (1/w at 0x34b0 and 0x3d88,
+        # the next DIV 6 cycles later): without it each vertex was projected with the 1/w of the one before, models
+        # sheared across the screen seen close (the deck builder's 3D view, issue 4).
+        if p.waitq or p.q_issue:
             lines.append("        if (qWaiting) { q = qPending; qWaiting = false; }")
-        elif p.reads_q or p.q_issue:
+        elif p.reads_q:
             lines.append("        if (qWaiting && cycle >= qReadyAt) { q = qPending; qWaiting = false; }")
-        if getattr(p, "waitp", False):
+        if getattr(p, "waitp", False) or getattr(p, "p_issue", None):  # (the EFU, as the divider)
             lines.append("        if (pWaiting) { pBits = pPending; pWaiting = false; }")
-        elif getattr(p, "reads_p", False) or getattr(p, "p_issue", None):
+        elif getattr(p, "reads_p", False):
             lines.append("        if (pWaiting && cycle >= pReadyAt) { pBits = pPending; pWaiting = false; }")
         if p.reads_mac:
             lines.append("        const uint32_t macSeen = macPipe[cycle & 3] & 0xFFFFu;")

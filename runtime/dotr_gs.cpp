@@ -576,8 +576,18 @@ namespace dotr::gs
                 std::fill(gs.material.uvBounds, gs.material.uvBounds + 4, 0.0f);
                 gs.spriteHeld = false;
             }
+            // Flat (one Z, one Q): no perspective, and its texture coordinates are divided already (toVertex). Given Q 1:
+            // the renderer multiplies a vertex by 1 / Q, the GPU divides it back, and the depth came out a step behind
+            // the same Z drawn with another Q. "Select initial deck" draws its cards at Q 0.001 over Simon at Q 1, both
+            // at Z 0xfffff8 with Z >=: the cards lost the tie and went behind him (issue 5).
+            const bool flatTriangle = a.z == b.z && a.z == c.z && a.q == b.q && a.q == c.q;
             for (const GsVertex *g : {&a, &b, &c})
-                g_gs.batch.push_back(toVertex(*g));
+            {
+                Vertex v = toVertex(*g);
+                if (flatTriangle)
+                    v.q = 1.0f;
+                g_gs.batch.push_back(v);
+            }
             ++g_gs.triangles;
         }
 

@@ -507,6 +507,20 @@ hand gain the frames, as in PCSX2 (in the hand, the cursor's frame shows behind 
 Seen in both and not a port bug: the battle backgrounds' colours change from battle to battle, the zoomed field tiles
 are blurry. Not compared: the sound (PCSX2's is not recorded by the capture tool).
 
+### Models torn close up, cards behind Simon (fixed 2027-01-01: issues 4 and 5)
+
+- **The deck builder's 3D view** (TRIANGLE on a card, twice) tore the skinned parts of a model along the screen's
+  diagonal, the more the closer; the parts on one bone (the face) were right. VU1's weighted loops (0x3298, 0x3b50)
+  issue `DIV` 1/w (0x34b0, 0x3d88), then a second `DIV` 6 pairs later for the attenuation (0x34e0, 0x3db8), and read Q
+  for the position just after. The divider takes 7 cycles: on the PS2 the second `DIV` waits for the first, whose result
+  is then in Q. The translation overwrote the pending result, and each vertex was projected with the 1/w of the one
+  before: an error of 2048 * (w / w' - 1) in x and in y alike. `tools/dotr_vu1_gen.py` now puts the pending result in Q
+  at a pair that issues a `DIV` / `SQRT` / `RSQRT` (and P at an EFU one); `tools/dotr_vu0_pairs.py` too.
+- **"Select initial deck"** draws the cards after Simon at the same Z (0xfffff8), Z >=, but with STQ at Q 0.001 where he
+  has UV (Q 1). The renderer multiplies a vertex by 1 / Q and the GPU divides it back: the cards' depth came out a step
+  behind, and every pixel where something was drawn before them failed. A triangle with one Z and one Q (flat: no
+  perspective, its coordinates divided already) now goes to the renderer with Q 1 (`triangle`, runtime/dotr_gs.cpp).
+
 ## Stages
 
 1. Extract the disc (`scripts/extract_iso.sh`), check the executable. Done read-only; SHA-1 verified.

@@ -1280,8 +1280,8 @@ static void drawReady(App &app, float inner)
         dl->AddRect(k, ImVec2(k.x + S(38), k.y + S(30)), ui::rgba(ui::color::cross, 0.6f), S(7), 0, S(1));
         dl->AddText(ui::fonts.text, S(16), ImVec2(k.x + S(10), k.y + S(5)), ui::rgba(ui::color::cross), "F2");
         ImGui::SetCursorScreenPos(ImVec2(k.x + S(50), k.y + S(3)));
-        ui::text(L("In the game, F2 opens the settings: controls, video and cheats.",
-                   "En jeu, F2 ouvre les réglages : commandes, vidéo et astuces."),
+        ui::text(L("In the game, F2 opens the settings: controls and video.",
+                   "En jeu, F2 ouvre les réglages : commandes et vidéo."),
                  18, ui::color::inkDim);
     }
     else
@@ -1430,9 +1430,9 @@ static void drawSettings(App &app, float inner)
 {
     heading(L("Settings", "Réglages"));
     gap(2);
-    ui::textWrapped(L("Controls, video and cheats are in the game: press F2 while playing. Here, the window the game opens with.",
-                      "Les commandes, la vidéo et les astuces sont dans le jeu : appuyez sur F2 en jouant. Ici, la fenêtre "
-                      "avec laquelle le jeu démarre."),
+    ui::textWrapped(L("Controls and video are in the game: press F2 while playing. Here, the window the game opens with.",
+                      "Les commandes et la vidéo sont dans le jeu : appuyez sur F2 en jouant. Ici, la fenêtre avec laquelle "
+                      "le jeu démarre."),
                     18, ui::color::inkDim);
     gap(10);
     VideoConfig &v = app.video;

@@ -341,7 +341,7 @@ def emit(mem, out_path):
             p = pairs[pc]
             lines.append(f"            case 0x{pc:x}u:")
             lines.append("            {")
-            if p.waitq:
+            if p.waitq or p.q_issue:  # (a DIV waits for the one before: its result is in Q from this pair on)
                 lines.append("                if (qWaiting) { q = qPending; qWaiting = false; }")
             for b in p.lbody:
                 lines.append("                " + b)

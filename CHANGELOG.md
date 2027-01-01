@@ -4,6 +4,12 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- The 3D view of a monster (Build Deck, a card's detail) tore the model into long spikes seen close. Monsters are whole
+  at every distance.
+- "Select initial deck": the decks' cards were hidden behind Simon. They are in front of him, as on a PS2.
+- The launcher spoke of cheats in the game's settings, which have none.
+
 ## [0.2.2] - 2026-12-08
 
 ### Fixed
