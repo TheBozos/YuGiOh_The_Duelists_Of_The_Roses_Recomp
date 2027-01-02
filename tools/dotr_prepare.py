@@ -26,6 +26,27 @@ PHDR = struct.Struct('<8I')
 SHDR = struct.Struct('<10I')
 
 
+# The duel's camera looks straight down (0x4000, a quarter turn) when a battle starts, in the top view and at the end of its
+# tilt. At exactly that angle it dropped into the board here; the likely cause is rounding (the exact step was not traced).
+# 0x3800 (78.75 degrees) avoids it: the addresses and the value are those of the "Emulator Camera Fix" in
+# batzpup's DotrModdingToolRedux, which the Redux II mod uses for PCSX2.
+CAMERA_FIX = [(0x1d9328, 0x24024000, 0x24023800),  # lSzDuel_LockCamera2
+              (0x1d2b78, 0x28414000, 0x28413800),  # SzDuel_Act, the tilt's limit
+              (0x1d2b80, 0x24034000, 0x24033800),
+              (0x255ddc, 0x24034000, 0x24033800),  # Ta_GetStdTopDownView, both sides
+              (0x255dfc, 0x24034000, 0x24033800)]
+
+
+def camera_fix(image):
+    image = bytearray(image)
+    for addr, old, new in CAMERA_FIX:
+        found = struct.unpack_from('<I', image, addr - BASE)[0]
+        if found != old:
+            raise SystemExit(f'camera fix: 0x{addr:x} holds 0x{found:08x}, expected 0x{old:08x}')
+        struct.pack_into('<I', image, addr - BASE, new)
+    return bytes(image)
+
+
 def main(src, out):
     elf = open(src, 'rb').read()
     if hashlib.sha1(elf).hexdigest() != SHA1:
@@ -34,7 +55,7 @@ def main(src, out):
     p_type, p_offset, p_vaddr, _, p_filesz, p_memsz, _, _ = PHDR.unpack_from(elf, phoff)
     assert (p_type, p_vaddr, p_filesz, p_memsz) == (1, BASE, FILESZ, MEMSZ)
     flags = struct.unpack_from('<I', elf, 0x24)[0]
-    image = elf[p_offset:p_offset + FILESZ]
+    image = camera_fix(elf[p_offset:p_offset + FILESZ])
 
     image_off = 0x1000
     parts = [('.text', 1, 6, BASE, TEXT_END - BASE, 0x80),

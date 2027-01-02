@@ -69,6 +69,19 @@ namespace dotr::vu1
     // The flag-free arithmetic for programs that never read the MAC flags (Onimusha_Recomp's oni_vu1.h): four fields at
     // once in the host's floats, the result held to the PS2's range (no infinity, no NaN: the largest magnitude).
     inline __m128 fastLoad(const Vec &v) { return _mm_loadu_ps(reinterpret_cast<const float *>(v.u)); }
+    // An operand of the fast arithmetic. The PS2 has no infinity and no NaN: bits the host reads as one (integers and packed
+    // data left in a register) are a number there, and 0 times it is 0. DOTR's weighted vertices count on it: the first
+    // bone's pass multiplies what the last packet left in vf7 / vf11 by a zero weight (0xb58, 0xb68). As the host's NaN it
+    // became the largest magnitude, and the vertex was thrown to the edge of the GS's coordinates (the long thin lines
+    // from the monsters in battle).
+    inline __m128 fastOperand(const Vec &v)
+    {
+        const __m128i bits = _mm_loadu_si128(reinterpret_cast<const __m128i *>(v.u));
+        const __m128i exponent = _mm_set1_epi32(0x7F800000);
+        const __m128i special = _mm_cmpeq_epi32(_mm_and_si128(bits, exponent), exponent);
+        const __m128i most = _mm_or_si128(_mm_and_si128(bits, _mm_set1_epi32(static_cast<int>(0x80000000u))), _mm_set1_epi32(0x7F7FFFFF));
+        return _mm_castsi128_ps(_mm_or_si128(_mm_andnot_si128(special, bits), _mm_and_si128(special, most)));
+    }
     inline __m128 fastRange(__m128 r)
     {
         const __m128 most = _mm_castsi128_ps(_mm_set1_epi32(0x7F7FFFFF));
@@ -85,16 +98,16 @@ namespace dotr::vu1
         const __m128 on = _mm_castsi128_ps(_mm_set_epi32(dest & 1 ? -1 : 0, dest & 2 ? -1 : 0, dest & 4 ? -1 : 0, dest & 8 ? -1 : 0));
         _mm_storeu_ps(reinterpret_cast<float *>(d.u), _mm_or_ps(_mm_and_ps(on, r), _mm_andnot_ps(on, fastLoad(d))));
     }
-    inline void fast_add(Vec &d, const Vec &s, const Vec &t, uint32_t dest) { fastStore(d, fastRange(_mm_add_ps(fastLoad(s), fastLoad(t))), dest); }
-    inline void fast_sub(Vec &d, const Vec &s, const Vec &t, uint32_t dest) { fastStore(d, fastRange(_mm_sub_ps(fastLoad(s), fastLoad(t))), dest); }
-    inline void fast_mul(Vec &d, const Vec &s, const Vec &t, uint32_t dest) { fastStore(d, fastRange(_mm_mul_ps(fastLoad(s), fastLoad(t))), dest); }
+    inline void fast_add(Vec &d, const Vec &s, const Vec &t, uint32_t dest) { fastStore(d, fastRange(_mm_add_ps(fastOperand(s), fastOperand(t))), dest); }
+    inline void fast_sub(Vec &d, const Vec &s, const Vec &t, uint32_t dest) { fastStore(d, fastRange(_mm_sub_ps(fastOperand(s), fastOperand(t))), dest); }
+    inline void fast_mul(Vec &d, const Vec &s, const Vec &t, uint32_t dest) { fastStore(d, fastRange(_mm_mul_ps(fastOperand(s), fastOperand(t))), dest); }
     inline void fast_madd(Vec &d, const Vec &a, const Vec &s, const Vec &t, uint32_t dest)
     {
-        fastStore(d, fastRange(_mm_add_ps(fastLoad(a), fastRange(_mm_mul_ps(fastLoad(s), fastLoad(t))))), dest);
+        fastStore(d, fastRange(_mm_add_ps(fastOperand(a), fastRange(_mm_mul_ps(fastOperand(s), fastOperand(t))))), dest);
     }
     inline void fast_msub(Vec &d, const Vec &a, const Vec &s, const Vec &t, uint32_t dest)
     {
-        fastStore(d, fastRange(_mm_sub_ps(fastLoad(a), fastRange(_mm_mul_ps(fastLoad(s), fastLoad(t))))), dest);
+        fastStore(d, fastRange(_mm_sub_ps(fastOperand(a), fastRange(_mm_mul_ps(fastOperand(s), fastOperand(t))))), dest);
     }
 
     // ITOF / FTOI in the host's arithmetic for the fast path: fixed point with `frac` fraction bits to float; float to
@@ -107,7 +120,7 @@ namespace dotr::vu1
     }
     inline void fast_ftoi(Vec &d, Vec s, uint32_t dest, int frac)
     {
-        const __m128 f = _mm_mul_ps(fastLoad(s), _mm_set1_ps(static_cast<float>(1u << frac)));
+        const __m128 f = _mm_mul_ps(fastOperand(s), _mm_set1_ps(static_cast<float>(1u << frac)));
         __m128i i = _mm_cvttps_epi32(f); // 0x80000000 for anything out of range
         const __m128i over = _mm_castps_si128(_mm_cmpge_ps(f, _mm_set1_ps(2147483648.0f)));
         i = _mm_or_si128(_mm_andnot_si128(over, i), _mm_and_si128(over, _mm_set1_epi32(0x7FFFFFFF)));
