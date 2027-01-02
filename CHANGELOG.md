@@ -7,6 +7,7 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 ### Fixed
 - Battles: some monsters had long thin lines running from their feet, jaws or riders to the edge of the screen. They are
   drawn whole.
+- Duels: the camera dropped into the board when a battle started.
 
 ## [0.2.5] - 2027-01-02
 

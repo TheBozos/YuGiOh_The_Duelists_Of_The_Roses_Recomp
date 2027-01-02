@@ -560,6 +560,14 @@ Tests without a keyboard: `DOTR_TYPE=<text>` (`<` Backspace, `>` Enter), or WM_K
 - Checked by running a battle frame's VIF1 chain from a save state outside the game: 17 stray triangles before, 0 after,
   the 19,720 triangles' screen positions the same as with the exact arithmetic (bozo/ops_vu0.h) everywhere.
 
+### The camera in the board when a battle starts
+
+- lSzDuel_LockCamera2 and Ta_GetStdTopDownView set the camera's pitch to 0x4000 (straight down), and SzDuel_Act lets the
+  tilt reach it. The camera then dropped into the board. `tools/dotr_prepare.py` (`camera_fix`) makes it 0x3800 in those
+  five places, as the Redux II mod does for PCSX2 (batzpup's DotrModdingToolRedux, "Emulator Camera Fix"). Likely cause:
+  rounding at exactly a quarter turn; the step that goes wrong was not traced, and fixing it there would keep the
+  original angle.
+
 ## Stages
 
 1. Extract the disc (`scripts/extract_iso.sh`), check the executable. Done read-only; SHA-1 verified.
