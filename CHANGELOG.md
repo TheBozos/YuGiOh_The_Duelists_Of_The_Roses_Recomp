@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.2.4] - 2027-01-02
+
 ### Added
 - NAME ENTRY: type your name on the keyboard. Backspace takes a letter back, Enter ends. A gamepad and the arrows pick
   letters as before.
