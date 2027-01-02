@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.2.5] - 2027-01-02
+
 ### Added
 - The mouse plays the game: point at a menu's row, a letter, a card of the hand or of a deck, and click. On the map the
   game's hand follows the mouse, in a duel a click on a square goes there. The right button cancels, the wheel goes up and down.
