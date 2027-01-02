@@ -102,7 +102,7 @@ add_custom_command(OUTPUT ${dotr_vu1_cpp}
   COMMENT "Translating the VU1 microcode")
 list(APPEND dotr_sources ${dotr_vu1_cpp})
 # (hot: the generated game code's -O1 is not enough for it)
-set_source_files_properties(${dotr_vu1_cpp} PROPERTIES COMPILE_OPTIONS "-O2")
+set_source_files_properties(${dotr_vu1_cpp} PROPERTIES COMPILE_OPTIONS "-O2;-msse4.1")
 add_custom_target(dotr_generate DEPENDS ${dotr_sources})
 
 add_library(dotr_game STATIC ${dotr_sources})
@@ -113,7 +113,8 @@ target_compile_options(dotr_game PRIVATE -O1 -w -ffp-contract=off)
 # The code overlays (762 CodeWarrior modules in DATA/*MODULE.MRG, all loaded at 0x1e00000), each compiled as an image of
 # its own, in batches; dotr_overlays.cpp registers them by their 64-byte header (tools/dotr_overlays.py).
 set(dotr_overlay_gen ${CMAKE_BINARY_DIR}/dotr_overlays)
-set(dotr_overlay_batches 16)
+# (the compiler takes 3.5 GB for a sixteenth of them: small batches, or a PC of many cores runs out of memory)
+set(dotr_overlay_batches 96)
 set(dotr_overlay_sources ${dotr_overlay_gen}/dotr_overlays.cpp)
 math(EXPR dotr_overlay_last "${dotr_overlay_batches} - 1")
 foreach(i RANGE ${dotr_overlay_last})

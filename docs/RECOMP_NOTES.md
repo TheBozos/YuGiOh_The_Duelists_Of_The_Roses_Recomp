@@ -352,7 +352,10 @@ Ubuntu WSL disk is on C:). The launcher (`platform_linux.cpp`), `dotr_build.py`'
 - **Memory**: a compiler job on the generated code takes up to about 3 GB (the overlay units). The first build, one job
   per core (16), ran Docker's 16 GB VM out of memory: the engine died, the client hung silently. 6 jobs in 10 GB
   were killed too. `dotr_build.py` on Linux now runs no more jobs than the free memory (or a container's cgroup limit)
-  allows at 3 GB each (`default_jobs`); `--jobs` overrides it. A player's 12 GB container got 4.
+  allows at 3 GB each (`default_jobs`); `--jobs` overrides it. A player's 12 GB container got 4. Windows had no limit until
+  after 0.2.5 (issue 6, "Compiling failed"; 4 jobs ran a 32 GB PC with other programs open out of memory here). Since then:
+  the 762 overlays are in 96 batches instead of 16 (the compiler's peak 1.25 GB instead of 3.5, the time the same), both
+  systems allow 1 GB a job, and a compile that still runs out of memory goes on with half the jobs (`cmake_build_targets`).
 - **Same game**: headless under Xvfb (Mesa llvmpipe, 60 frames a second), the Linux and Windows builds end the opening
   movie at frame 6000 with the same 32 MB of game RAM, byte for byte, and the same picture.
 - **The release as a player has it**: `make_release.py --linux` (0.1.2-test): 11.3 MB, 2426 entries, the launcher 5.9
@@ -478,8 +481,8 @@ pictures with an empty lower panel: no ATK/DEF. PCSX2 shows the whole card.
 
 Reported on 0.1.4: "visual and sound bugs during battle phase" (Ryzen 7 5700X, Radeon RX 6800). The player's log has no
 error, but stretches of 34-47 game frames a second: the game falls behind, and its picture and sound with it. The
-battle itself matches PCSX2 (the tutorial's battles: the pink and blue backgrounds, the cards, the fades are the
-game's).
+battle itself matches PCSX2 (the tutorial's battles: the cards, the fades are the
+game's; its pink and blue backgrounds were not, see "The camera in the board when a battle starts": PCSX2 has that bug too).
 
 - Uncapped (`PS2X_FAST_FORWARD=unlimited PS2X_FAST_FORWARD_AT=0-100000`, `--hidden`), the tutorial runs at 100-170
   game frames a second on a Ryzen 7 7800X3D, but its battle close-ups (frames 12,485-12,753 and 13,397-13,539 of the
@@ -504,8 +507,8 @@ around a chosen card were missing. `kickVertex` drew triangles, strips, fans and
 square; flat shading takes the last vertex's colour. The dialog, story and map pictures do not change; the field and
 hand gain the frames, as in PCSX2 (in the hand, the cursor's frame shows behind the cards there too).
 
-Seen in both and not a port bug: the battle backgrounds' colours change from battle to battle, the zoomed field tiles
-are blurry. Not compared: the sound (PCSX2's is not recorded by the capture tool).
+Seen in both and taken then for the game's own: the battle backgrounds' colours changing from battle to battle, the zoomed
+field tiles. It was the camera inside the board, an emulator's bug as well as the port's (see below). Not compared: the sound (PCSX2's is not recorded by the capture tool).
 
 ### The mouse (issue 2, 2027-01-02)
 
@@ -559,6 +562,8 @@ Tests without a keyboard: `DOTR_TYPE=<text>` (`<` Backspace, `>` Enter), or WM_K
   PS2's range too (`fastOperand`), not only its results.
 - Checked by running a battle frame's VIF1 chain from a save state outside the game: 17 stray triangles before, 0 after,
   the 19,720 triangles' screen positions the same as with the exact arithmetic (bozo/ops_vu0.h) everywhere.
+- The operands' clamp is two integer minimums (SSE4.1, the VU1 programs' file only): as six SSE2 operations it took 10 to 20%
+  of the tutorial's speed uncapped (113 game frames a second without it, 98 so, 112 now). The same for all 2^32 values.
 
 ### The camera in the board when a battle starts
 
@@ -567,6 +572,8 @@ Tests without a keyboard: `DOTR_TYPE=<text>` (`<` Backspace, `>` Enter), or WM_K
   five places, as the Redux II mod does for PCSX2 (batzpup's DotrModdingToolRedux, "Emulator Camera Fix"). Likely cause:
   rounding at exactly a quarter turn; the step that goes wrong was not traced, and fixing it there would keep the
   original angle.
+- Checked on the tutorial's two battles (36 captures, frames 12,440-13,555 of the practice duel's pad script): the large pink
+  shapes of frames 12,725 and 13,525 are the board seen from above again, 24 captures are identical.
 
 ## Stages
 

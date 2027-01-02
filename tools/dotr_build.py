@@ -320,8 +320,22 @@ class Build:
                              % (os.path.basename(cmd[0]), code, self.log_path()))
 
     def cmake_build_targets(self, *targets, percent=None):
-        self.run([self.tool('cmake'), '--build', self.cmake_build, '--target'] + list(targets) +
-                 ['-j', str(self.args.jobs)], percent=percent)
+        """Builds; when the compiler runs out of memory, goes on (what is compiled stays) with half the jobs."""
+        cmd = [self.tool('cmake'), '--build', self.cmake_build, '--target'] + list(targets)
+        again = False
+        while True:
+            try:
+                return self.run(cmd + ['-j', str(self.args.jobs)], percent=percent, append=again)
+            except BuildError:
+                if not ran_out_of_memory(self.log_path()):
+                    raise
+                if self.args.jobs <= 1:
+                    raise BuildError('the PC ran out of memory while compiling: close other programs and try again; the '
+                                     'full output is in %s' % self.log_path())
+            self.args.jobs = max(1, self.args.jobs // 2)
+            emit('INFO', self.step, 'out of memory: going on with %d compiler job%s at once'
+                 % (self.args.jobs, '' if self.args.jobs == 1 else 's'))
+            again = True
 
     # -- inputs
 
@@ -817,10 +831,35 @@ class Build:
         return 0
 
 
-# A compiler job on the game's generated code takes up to about 3 GB (the overlays' units; 2 jobs measured at 3.5 GB in
-# all). One job per core ran a 16-core machine's Docker VM (16 GB) out of memory, and 6 jobs a 10 GB container: on
-# Linux the default is no more jobs than the free memory (or a container's limit) allows.
-JOB_GB = 3
+# A compiler job on the game's generated code takes 0.4 GB, on a batch of the code overlays 0.5 to 1.25 GB (CMakeLists.txt;
+# 3.5 GB until 0.2.5, when one job per core ran PCs of 16 cores and 32 GB out of memory): the default is no more jobs than
+# the free memory (or a container's limit) allows.
+JOB_GB = 1
+OUT_OF_MEMORY = re.compile(r'out of memory|memory exhausted|cannot allocate memory|bad_alloc|killed signal', re.I)
+
+
+def ran_out_of_memory(log):
+    """Whether the last command in a step's log ("$ ..." starts each) failed for want of memory."""
+    try:
+        with open(log, encoding='utf-8', errors='replace') as f:
+            last = f.read().rpartition('\n$ ')[2]
+    except OSError:
+        return False
+    return OUT_OF_MEMORY.search(last.partition('\n')[2]) is not None  # (its output, not the command)
+
+
+def windows_free_bytes():
+    """The memory free, or what programs may still reserve (the page file counts) when that is less; None when unknown."""
+    import ctypes
+
+    class MemoryStatus(ctypes.Structure):
+        _fields_ = [('length', ctypes.c_uint32), ('load', ctypes.c_uint32)] + [
+            (name, ctypes.c_uint64) for name in ('total', 'free', 'total_commit', 'free_commit', 'total_virtual',
+                                                 'free_virtual', 'free_extended')]
+    status = MemoryStatus(length=ctypes.sizeof(MemoryStatus))
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        return None
+    return min(status.free, status.free_commit)
 
 
 def linux_free_bytes():
@@ -847,9 +886,7 @@ def linux_free_bytes():
 
 def default_jobs():
     cores = os.cpu_count() or 4
-    if os.name == 'nt':
-        return cores
-    free = linux_free_bytes()
+    free = windows_free_bytes() if os.name == 'nt' else linux_free_bytes()
     return max(1, min(cores, free // (JOB_GB << 30))) if free else cores
 
 
@@ -1024,7 +1061,7 @@ def main():
     ap.add_argument('--debug-info', choices=['yes', 'no'], help='debug information in the game (default: no with '
                     'the build kit, a player build; yes without it)')
     ap.add_argument('--jobs', type=int, default=default_jobs(), help='compiler jobs at once (default: one per core, '
-                    'on Linux no more than the free memory allows, %d GB a job)' % JOB_GB)
+                    'but no more than the free memory allows, %d GB a job)' % JOB_GB)
     ap.add_argument('--patch', action='append', default=[], metavar='FILE', help='a disc patch (PPF) applied to a copy '
                     'of the disc image the game plays, <game>/disc_patched.iso; repeat for several, applied in order. '
                     'Without --patch the copy is removed (tools/dotr_patch.py)')

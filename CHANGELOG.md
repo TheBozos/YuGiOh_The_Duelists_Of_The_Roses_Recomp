@@ -7,7 +7,9 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 ### Fixed
 - Battles: some monsters had long thin lines running from their feet, jaws or riders to the edge of the screen. They are
   drawn whole.
-- Duels: the camera dropped into the board when a battle started.
+- Duels: the camera dropped into the board when a battle started, and large pink, orange or blue shapes filled the screen.
+- Windows: preparing the game no longer stops at "Compiling" when the PC runs out of memory. It needs about a third of
+  the memory it did, starts no more compiler jobs than the free memory allows, and goes on with fewer if it still runs short.
 
 ## [0.2.5] - 2027-01-02
 

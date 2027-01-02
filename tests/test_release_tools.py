@@ -428,6 +428,41 @@ class CleanEnvironmentTests(unittest.TestCase):
 class RecompLauncherTests(unittest.TestCase):
     """recomplauncher.json (RecompLauncher's manifest, recomplauncher.com/sdk) and what it runs."""
 
+    def test_jobs_fit_the_free_memory(self):
+        free_bytes = 'windows_free_bytes' if os.name == 'nt' else 'linux_free_bytes'
+        for free, cores, jobs in ((1 << 29, 16, 1), (7 << 30, 16, 7), (64 << 30, 8, 8), (None, 6, 6)):
+            with patch.object(dotr_build, free_bytes, return_value=free), patch('os.cpu_count', return_value=cores):
+                self.assertEqual(dotr_build.default_jobs(), jobs)
+
+    def test_a_compile_out_of_memory_goes_on_with_fewer_jobs(self):
+        # A "cmake" that fails as the compiler does above `fits` jobs, or for another reason.
+        source = ("import sys; jobs = int(sys.argv[-1]); fits = int(sys.argv[1]); print('jobs', jobs)\n"
+                  "if fits < 0: print('error: expected an expression'); sys.exit(1)\n"
+                  "if jobs > fits: print('cc1plus.exe: out of memory allocating 65536 bytes'); sys.exit(1)")
+
+        def build(fits, jobs):
+            b = dotr_build.Build.__new__(dotr_build.Build)
+            b.args, b.env, b.step, b.cmake_build = SimpleNamespace(jobs=jobs), dict(os.environ), 'compile', 'x'
+            b.log_path = lambda: log
+            b.tool = lambda name: sys.executable
+            run = b.run
+            b.run = lambda cmd, **k: run([sys.executable, script, str(fits)] + cmd[1:], **k)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                b.cmake_build_targets('duelists')
+            return b.args.jobs
+
+        with tempfile.TemporaryDirectory() as folder:
+            log, script = os.path.join(folder, 'compile.log'), os.path.join(folder, 'cmake.py')
+            Path(script).write_text(source)
+            self.assertEqual(build(8, 8), 8)
+            self.assertEqual(build(2, 16), 2)
+            self.assertEqual(Path(log).read_text().count('\njobs '), 4)  # (16, 8, 4, 2: one log)
+            with self.assertRaisesRegex(dotr_build.BuildError, 'ran out of memory'):
+                build(0, 2)
+            with self.assertRaisesRegex(dotr_build.BuildError, 'failed \\(exit 1\\)'):
+                build(-1, 8)
+            self.assertEqual(Path(log).read_text().count('jobs 8'), 1)  # (any other error: no second try)
+
     def test_built_stamps(self):
         # A build writes built_from.ini (Duelists Launcher) and built_<VERSION>.ini (RecompLauncher's done), and
         # removes an older version's file: after an update, RecompLauncher finds its done file missing and rebuilds.

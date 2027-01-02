@@ -8,7 +8,7 @@
 #include "bozo/ops_vu0.h"
 #include "bozo/state.h"
 
-#include <emmintrin.h>
+#include <smmintrin.h>
 
 #include <cmath>
 #include <cstddef>
@@ -77,10 +77,9 @@ namespace dotr::vu1
     inline __m128 fastOperand(const Vec &v)
     {
         const __m128i bits = _mm_loadu_si128(reinterpret_cast<const __m128i *>(v.u));
-        const __m128i exponent = _mm_set1_epi32(0x7F800000);
-        const __m128i special = _mm_cmpeq_epi32(_mm_and_si128(bits, exponent), exponent);
-        const __m128i most = _mm_or_si128(_mm_and_si128(bits, _mm_set1_epi32(static_cast<int>(0x80000000u))), _mm_set1_epi32(0x7F7FFFFF));
-        return _mm_castsi128_ps(_mm_or_si128(_mm_andnot_si128(special, bits), _mm_and_si128(special, most)));
+        // (two integer minimums, which leave the other sign's alone: this is run for every operand of a frame's vertices)
+        return _mm_castsi128_ps(_mm_min_epu32(_mm_min_epi32(bits, _mm_set1_epi32(0x7F7FFFFF)),
+                                              _mm_set1_epi32(static_cast<int>(0xFF7FFFFFu))));
     }
     inline __m128 fastRange(__m128 r)
     {
