@@ -10,9 +10,11 @@
 #include "dotr_crash.h"
 #include "dotr_gs.h"
 #include "dotr_menu.h"
+#include "dotr_mouse.h"
 #include "dotr_functions.h"
 #include "dotr_port.h"
 #include <algorithm>
+#include <mutex>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -38,6 +40,8 @@
 #include "dotr_names.h"
 #include <SDL3/SDL.h>
 #include <imgui.h>
+#include <imgui_internal.h>
+#include "bozo/app/input_bindings.h"
 #endif
 
 namespace
@@ -69,6 +73,73 @@ namespace
         if (ImGui::GetCurrentContext() && (ImGui::GetIO().WantCaptureKeyboard || ImGui::GetIO().WantTextInput))
             return true;
         dotr::names::keyDown(static_cast<uint32_t>(scancode), text, event->key.repeat);
+        return true;
+    }
+
+    // The mouse is the port's (runtime/dotr_mouse.h) unless the player bound it to the pad's buttons, or captures it, in
+    // the settings window; and while that window is open it is the window's.
+    bool mouseTaken()
+    {
+        using namespace bozo::app::input;
+        if (ImGui::GetCurrentContext())
+            if (const ImGuiWindow *settings = ImGui::FindWindowByName("Settings (F2)"); settings && settings->WasActive)
+                return true;
+        const Config &c = config(); // (it takes the lock itself, to load: before ours)
+        std::lock_guard<std::mutex> lock(configMutex());
+        if (c.mouse.capture)
+            return true;
+        for (const auto &bindings : c.players[0].actions)
+            for (const Binding &b : bindings)
+                if (b.source == Source::MouseButton || b.source == Source::MouseWheel || b.source == Source::MouseMove)
+                    return true;
+        return false;
+    }
+
+    bool SDLCALL mouseEvents(void *, SDL_Event *event)
+    {
+        namespace mouse = dotr::mouse;
+        const auto at = [](SDL_WindowID id, float x, float y)
+        {
+            // The picture in the window: 4:3, or 16:9 in widescreen, as large as fits, in the middle.
+            int w = 0, h = 0;
+            SDL_Window *window = SDL_GetWindowFromID(id);
+            if (!window || !SDL_GetWindowSize(window, &w, &h) || w <= 0 || h <= 0)
+                return;
+            const float shape = dotr::gs::widescreenOn() ? 16.0f / 9.0f : 4.0f / 3.0f;
+            const float pw = std::min(static_cast<float>(w), h * shape), ph = std::min(static_cast<float>(h), w / shape);
+            mouse::moved((x - (w - pw) * 0.5f) / pw, (y - (h - ph) * 0.5f) / ph, true);
+        };
+        const auto which = [](Uint8 b) { return b == SDL_BUTTON_LEFT ? mouse::Left : b == SDL_BUTTON_RIGHT ? mouse::Right : mouse::Middle; };
+        switch (event->type)
+        {
+        case SDL_EVENT_MOUSE_MOTION:
+            if (mouseTaken())
+                break;
+            at(event->motion.windowID, event->motion.x, event->motion.y);
+            // (the map has its own hand there)
+            if (mouse::ownPointer() == SDL_CursorVisible())
+                mouse::ownPointer() ? SDL_HideCursor() : SDL_ShowCursor();
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            if (event->button.button > SDL_BUTTON_RIGHT || mouseTaken())
+                break;
+            at(event->button.windowID, event->button.x, event->button.y);
+            mouse::button(which(event->button.button), true);
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            if (event->button.button <= SDL_BUTTON_RIGHT)
+                mouse::button(which(event->button.button), false);
+            break;
+        case SDL_EVENT_MOUSE_WHEEL:
+            if (event->wheel.integer_y != 0 && !mouseTaken())
+                mouse::wheel(event->wheel.integer_y);
+            break;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            mouse::moved(0.5f, 0.5f, false);
+            break;
+        default:
+            break;
+        }
         return true;
     }
 #endif
@@ -273,6 +344,7 @@ int main(int argc, char **argv)
                 last[k] = v;
             }
         }
+        dotr::mouse::frameEnd(f, d.runtime().memory.ram());
         if (dotr::menu::takeQuitRequest()) // the OPTION window's Quit Game
             host.requestStop();
         pacer.frameEnd();
@@ -310,6 +382,7 @@ int main(int argc, char **argv)
     if (window && options.padScript.empty())
         host.libraries().pad.input = &devices;
 #endif
+    host.libraries().pad.input = dotr::mouse::install(host.libraries().pad.input);
     host.libraries().pad.input = dotr::installBot(host.libraries().pad.input, d.runtime().memory.ram());
     host.onAudio = [&](uint64_t, const int16_t *pcm, size_t count)
     {
@@ -420,6 +493,7 @@ int main(int argc, char **argv)
             bozo::app::notify(message);
         };
         SDL_AddEventWatch(typedKeys, nullptr);
+        SDL_AddEventWatch(mouseEvents, nullptr);
         result = bozo::app::runWindow(windowOptions, game, &devices);
     }
     else

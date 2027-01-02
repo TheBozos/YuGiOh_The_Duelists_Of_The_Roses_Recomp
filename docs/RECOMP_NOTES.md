@@ -507,6 +507,24 @@ hand gain the frames, as in PCSX2 (in the hand, the cursor's frame shows behind 
 Seen in both and not a port bug: the battle backgrounds' colours change from battle to battle, the zoomed field tiles
 are blurry. Not compared: the sound (PCSX2's is not recorded by the capture tool).
 
+### The mouse (issue 2, 2027-01-02)
+
+`runtime/dotr_mouse.cpp`, whose header lists each screen: the address its pad tests return to (every button is asked through
+0x203a40), and its cursor. An SDL event watch in `dotr_main.cpp` puts the pointer on the 640 x 448 picture; once a frame the
+screen's handler writes its cursor, or walks it with the d-pad, and adds presses over the pad's. Nothing happens while the mouse
+rests: the pad and the keyboard keep the cursor.
+
+- A screen must be known by a test it always makes: Build Deck asks other buttons on its DECK side, a stopped reel's is gone.
+- The map's hand is tested by its fingertip (0x1ed0000), against the towns and the SYSTEM icons (boxes at 0x298260) alike.
+- The duel's squares: the view's matrix at 0x32a2a0, 50 a square. The camera follows the cursor, so they are clicked, not pointed at.
+- Widescreen: the 2D pieces are narrowed about an anchor (`adaptWide`); each drawn piece is noted, and the pointer over one
+  is put back where the game drew it. The 3D needs nothing, its matrix is the wide one.
+- `input::config()` takes the config's lock itself: call it before locking `configMutex()`.
+
+Tests without a mouse: `DOTR_MOUSE="<frame>:<x>,<y>[L|R|M|u|d] ..."`; `DOTR_MOUSE_TRACE=1` prints each screen's tests and the
+clicks. WM_MOUSEMOVE posted to the hidden window moves the pointer; a posted click lands where the real mouse is. The pad
+script's d-pad also pushes the left stick, which scrolls Build Deck's other list.
+
 ### Names typed on the keyboard (issue 2, 2027-01-02)
 
 `runtime/dotr_names.cpp`. NAME ENTRY is menu state 0x2738 of the function holding 0x2391bc; its cursor, letter in

@@ -10,6 +10,7 @@
 // A typed letter puts the cursor on its cell and answers the CROSS test, so the rest (the sound, the flight, the limit)
 // is the game's own. One key a frame; the next one waiting ends the flight of the one before.
 #include "dotr_names.h"
+#include "dotr_mouse.h"
 #include "dotr_functions.h"
 
 #include <array>
@@ -115,6 +116,7 @@ namespace dotr::names
         void padTest(uint8_t *ram, R5900Context *ctx, Runtime *rt)
         {
             const uint32_t ra = ctx->r[31].uw[0];
+            dotr::mouse::padTested(ctx);
             if (ra < kTestUp || ra > kTestStart)
                 return func_0x203a40(ram, ctx, rt);
             if (ra == kTestUp)

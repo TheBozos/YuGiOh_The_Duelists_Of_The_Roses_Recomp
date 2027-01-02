@@ -7,6 +7,7 @@
 // would (PRIM, RGBAQ, ST, UV, XYZ, TEX0, ALPHA, TEST, ...) and each primitive becomes a native renderer draw. The texture
 // uploads (IMAGE transfers) are kept by runtime/dotr_tex.cpp. sceGsSyncV (0x1854e0) publishes the frame.
 #include "dotr_gs.h"
+#include "dotr_mouse.h"
 #include "dotr_vu1.h"
 
 #include "bozo/ee/dispatcher.h"
@@ -1577,7 +1578,14 @@ namespace dotr::gs
                                 g0[r], g1[r], anchor[i]);
                 if (boxes[i].text || layer[i])
                     continue; // (drawn in the buffer: its copy moves; a layer: stretched)
+                // (the map's hand keeps its place: the game tests it against the 3D there)
+                if (float hx, hy; dotr::mouse::mapHand(hx, hy) && boxes[i].x1 - boxes[i].x0 < 56.0f &&
+                                  std::fabs((boxes[i].x0 + boxes[i].x1) * 0.5f - left - hx - 16.0f) < 12.0f &&
+                                  std::fabs((boxes[i].y0 + boxes[i].y1) * 0.5f - top - hy - 17.0f) < 12.0f)
+                    anchor[i] = left + hx;
                 const auto in = [&](float x) { return anchor[i] + (x - anchor[i]) * 0.75f; };
+                dotr::mouse::widePiece(in(boxes[i].x0) - left, boxes[i].y0 - top, in(boxes[i].x1) - left, boxes[i].y1 - top,
+                                       anchor[i] - left);
                 PendingDraw &d = draws[boxes[i].draw];
                 for (Vertex &v : d.vertices)
                     v.x = in(v.x);
@@ -1681,6 +1689,7 @@ namespace dotr::gs
         const bool wide = widescreenOn();
         if (wide)
             adaptWide(g_pending, s);
+        dotr::mouse::widePieces(wide);
         showShape(wide);
         // DOTR_DRAW_AT=<frame>: that frame's draws (material, extent, first colour, texture) on stdout.
         static const long long drawAt = [] { const char *e = std::getenv("DOTR_DRAW_AT"); return e ? std::atoll(e) : -1LL; }();

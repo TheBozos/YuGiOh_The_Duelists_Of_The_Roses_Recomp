@@ -72,6 +72,21 @@ They are named by their place on a US keyboard: on an AZERTY one, W A S D are Z 
 Backspace takes a letter back, Enter ends. F2 opens the settings, F5 / F7 save and load a save state, F11 or Alt+Enter
 is full screen, F12 a screenshot.
 
+**Mouse.** Point and click: the left button confirms, the right one cancels (○), the wheel goes up and down, the middle one
+shows a card's detail (△).
+
+| Where | What the mouse does |
+|---|---|
+| Title, NAME ENTRY, OPTION, HELP, questions | The row, letter or answer pointed at is the chosen one; click to take it |
+| Map | The game's hand follows the mouse; the map scrolls at the picture's edges; the SYSTEM icons can be clicked |
+| Build Deck | Point at a card, click to move it; MOVE, DETAIL, LEADER, the order's arrows and EXIT can be clicked |
+| Duel, the hand | Point at a card, click to play it |
+| Duel, the field | Click a square to go there, click it again to confirm |
+| Duel, the buttons' list | Each line at the bottom of the screen can be clicked |
+| Slot machine | Click a reel to stop it |
+
+A mouse button or movement given to a PS2 button in the settings window (F2, controls) turns this off.
+
 **Options.** On the map, the SYSTEM panel's **OPTION** window has the port's rows under the game's own:
 **Widescreen** (On: a 16:9 picture, the menus kept at its edges), **Frame Rate** (Smooth: the monitor's refresh, the
 frames between the game's drawn in between; experimental) and **Quit Game**. ✕ applies them, ○ leaves them as they

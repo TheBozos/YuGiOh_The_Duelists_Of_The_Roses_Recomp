@@ -70,7 +70,9 @@ set(dotr_symbols_native ${dotr_prep}/dotr_symbols_native.txt)
 add_custom_command(OUTPUT ${dotr_externals}
   COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/dotr_overrides_list.py ${CMAKE_SOURCE_DIR}/runtime ${dotr_prep}/dotr_overrides.txt
   COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/dotr_symbols_native.py ${dotr_symbols} ${dotr_guest_names} ${dotr_symbols_native}
-  COMMAND bozo-externals ${dotr_image} ${dotr_externals} --symbols ${dotr_symbols_native} --overrides ${dotr_prep}/dotr_overrides.txt
+  COMMAND bozo-externals ${dotr_image} ${dotr_externals}.new --symbols ${dotr_symbols_native} --overrides ${dotr_prep}/dotr_overrides.txt
+  # (only when it changed: a port source edited without a new override leaves the game's code as it was built)
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${dotr_externals}.new ${dotr_externals}
   DEPENDS bozo-externals ${dotr_image} ${dotr_symbols} ${dotr_guest_names} ${CMAKE_SOURCE_DIR}/tools/dotr_symbols_native.py
           ${CMAKE_SOURCE_DIR}/tools/dotr_overrides_list.py ${dotr_port_sources}
   COMMENT "Listing the externals of SLUS_205.15")
