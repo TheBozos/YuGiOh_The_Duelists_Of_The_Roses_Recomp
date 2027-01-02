@@ -56,6 +56,22 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 Nothing of the game is in the download. Saves (the memory cards) and settings stay in
 `%APPDATA%\YuGiOh_The_Duelists_Of_The_Roses_Recomp`. The launcher offers updates.
 
+**Keyboard.** The whole game plays on the keyboard, as well as on a gamepad. The keys, all changeable in the settings
+window (F2, controls):
+
+| Key | PS2 button | | Key | PS2 button |
+|---|---|---|---|---|
+| Arrows, or W A S D | D-pad, left stick | | Q / E | L1 / R1 |
+| X or Space | ✕ | | Left / right Shift | L2 / R2 |
+| C or Esc | ○ | | F / G | L3 / R3 |
+| Z or keypad 0 | □ | | Enter | START |
+| V or keypad 1 | △ | | Tab | SELECT |
+| I J K L | Right stick | | `` ` `` (held) | Fast forward |
+
+They are named by their place on a US keyboard: on an AZERTY one, W A S D are Z Q S D. On **NAME ENTRY**, type the name:
+Backspace takes a letter back, Enter ends. F2 opens the settings, F5 / F7 save and load a save state, F11 or Alt+Enter
+is full screen, F12 a screenshot.
+
 **Options.** On the map, the SYSTEM panel's **OPTION** window has the port's rows under the game's own:
 **Widescreen** (On: a 16:9 picture, the menus kept at its edges), **Frame Rate** (Smooth: the monitor's refresh, the
 frames between the game's drawn in between; experimental) and **Quit Game**. ✕ applies them, ○ leaves them as they

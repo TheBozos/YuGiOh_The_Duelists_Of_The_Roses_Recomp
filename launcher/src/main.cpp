@@ -1426,6 +1426,36 @@ static void drawReady(App &app, float inner)
     }
 }
 
+// The game's default keys, in the Settings' empty right half. The French ones are an AZERTY keyboard's: the game binds
+// the keys by their place.
+static void drawKeys()
+{
+    const char *rows[][2] = {
+        {L("Arrows", "Flèches"), L("Move", "Se déplacer")},
+        {L("X or Space", "X ou Espace"), L("Cross", "Croix")},
+        {L("C or Esc", "C ou Échap"), L("Circle", "Rond")},
+        {L("Z", "W"), L("Square", "Carré")},
+        {"V", "Triangle"},
+        {L("Q / E", "A / E"), "L1 / R1"},
+        {L("Left / right Shift", "Maj gauche / droite"), "L2 / R2"},
+        {L("Enter / Tab", "Entrée / Tab"), "START / SELECT"},
+    };
+    ui::text(L("Keyboard in the game", "Le clavier dans le jeu"), 17, ui::color::inkFaint);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    float y = at.y + S(4);
+    for (const auto &row : rows)
+    {
+        ImGui::SetCursorScreenPos(ImVec2(at.x, y));
+        ui::text(row[0], 17, ui::color::ink);
+        ImGui::SetCursorScreenPos(ImVec2(at.x + S(190), y));
+        ui::text(row[1], 17, ui::color::inkDim);
+        y += S(27);
+    }
+    ImGui::SetCursorScreenPos(ImVec2(at.x, y + S(4)));
+    ui::text(L("On NAME ENTRY, type the name. F2 changes the keys.", "Sur NAME ENTRY, tapez le nom. F2 change les touches."), 15,
+             ui::color::inkFaint);
+}
+
 static void drawSettings(App &app, float inner)
 {
     heading(L("Settings", "Réglages"));
@@ -1435,6 +1465,12 @@ static void drawSettings(App &app, float inner)
                       "le jeu démarre."),
                     18, ui::color::inkDim);
     gap(10);
+    const ImVec2 left = ImGui::GetCursorScreenPos();
+    ImGui::SetCursorScreenPos(ImVec2(left.x + inner * 0.58f, left.y));
+    ImGui::BeginGroup();
+    drawKeys();
+    ImGui::EndGroup();
+    ImGui::SetCursorScreenPos(left);
     VideoConfig &v = app.video;
     bool changed = false;
     ui::text(L("Window", "Fenêtre"), 17, ui::color::inkFaint);
@@ -1537,7 +1573,6 @@ static void drawSettings(App &app, float inner)
     ui::text(L("It only asks GitHub for the latest version number; nothing is downloaded or sent.",
                "Il demande seulement à GitHub le numéro de la dernière version ; rien n'est téléchargé ni envoyé."),
              15, ui::color::inkFaint);
-    (void)inner;
 }
 
 static void drawMods(App &app, float inner)

@@ -35,10 +35,44 @@
 #include "bozo/app/device_pad.h"
 #include "bozo/app/video_settings.h"
 #include "bozo/app/window.h"
+#include "dotr_names.h"
+#include <SDL3/SDL.h>
+#include <imgui.h>
 #endif
 
 namespace
 {
+#ifdef DOTR_WITH_WINDOW
+    // The keys typed, for NAME ENTRY (runtime/dotr_names.h): each key's character on the player's own layout. SDL calls
+    // this on the window's thread as an event comes, before the pad's state is read from the same keys.
+    bool SDLCALL typedKeys(void *, SDL_Event *event)
+    {
+        if (event->type == SDL_EVENT_KEY_UP)
+            dotr::names::keyUp(static_cast<uint32_t>(event->key.scancode));
+        if (event->type != SDL_EVENT_KEY_DOWN)
+            return true;
+        const SDL_Keymod mod = event->key.mod;
+        const bool altGr = (mod & (SDL_KMOD_RALT | SDL_KMOD_MODE)) != 0;
+        if ((mod & SDL_KMOD_GUI) || (!altGr && (mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT))))
+            return true; // a shortcut (Alt+Enter: full screen)
+        const SDL_Scancode scancode = event->key.scancode;
+        uint32_t text = SDL_GetKeyFromScancode(scancode, mod, false);
+        if (scancode == SDL_SCANCODE_BACKSPACE)
+            text = dotr::names::kBackspace;
+        else if (scancode == SDL_SCANCODE_RETURN || scancode == SDL_SCANCODE_KP_ENTER)
+            text = dotr::names::kEnter;
+        else if (scancode >= SDL_SCANCODE_KP_1 && scancode <= SDL_SCANCODE_KP_0 && (mod & SDL_KMOD_NUM))
+            text = scancode == SDL_SCANCODE_KP_0 ? '0' : '1' + (scancode - SDL_SCANCODE_KP_1);
+        else if (text < 0x20 || text == 0x7f || text > 0xff)
+            return true; // the arrows, Escape, the function keys: as bound
+        // (the settings window over the game, taking keys of its own)
+        if (ImGui::GetCurrentContext() && (ImGui::GetIO().WantCaptureKeyboard || ImGui::GetIO().WantTextInput))
+            return true;
+        dotr::names::keyDown(static_cast<uint32_t>(scancode), text, event->key.repeat);
+        return true;
+    }
+#endif
+
     constexpr uint32_t kGameStackTop = 0x912000u, kGameStackBottom = 0x902000u;
 
     // The folder of this executable ("" when unknown).
@@ -385,6 +419,7 @@ int main(int argc, char **argv)
             std::printf("[dotr:state] %s\n", message.c_str());
             bozo::app::notify(message);
         };
+        SDL_AddEventWatch(typedKeys, nullptr);
         result = bozo::app::runWindow(windowOptions, game, &devices);
     }
     else

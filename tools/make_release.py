@@ -1391,6 +1391,8 @@ Install
 
 In the game
   F2 settings, F5 / F7 save and load a save state, F11 full screen, F12 a screenshot, ` (held) fast forward.
+  On the keyboard: arrows to move, X or Space is Cross, C or Esc Circle, Z Square, V Triangle, Q / E L1 / R1,
+  left / right Shift L2 / R2, Enter START, Tab SELECT (by their place on a US keyboard). Type your name on NAME ENTRY.
   A gamepad works as the PS2 pad; its middle button opens the settings.
 
 Your saves and settings
@@ -1522,6 +1524,8 @@ Install
 
 In the game
   F2 settings, F5 / F7 save and load a save state, F11 full screen, F12 a screenshot, ` (held) fast forward.
+  On the keyboard: arrows to move, X or Space is Cross, C or Esc Circle, Z Square, V Triangle, Q / E L1 / R1,
+  left / right Shift L2 / R2, Enter START, Tab SELECT (by their place on a US keyboard). Type your name on NAME ENTRY.
   A gamepad works as the PS2 pad; its middle button opens the settings.
 
 Your saves and settings

@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- NAME ENTRY: type your name on the keyboard. Backspace takes a letter back, Enter ends. A gamepad and the arrows pick
+  letters as before.
+- The keyboard's keys are listed in the launcher's Settings and the README.
+
 ## [0.2.3] - 2027-01-01
 
 ### Fixed

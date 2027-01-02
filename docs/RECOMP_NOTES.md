@@ -507,6 +507,17 @@ hand gain the frames, as in PCSX2 (in the hand, the cursor's frame shows behind 
 Seen in both and not a port bug: the battle backgrounds' colours change from battle to battle, the zoomed field tiles
 are blurry. Not compared: the sound (PCSX2's is not recorded by the capture tool).
 
+### Names typed on the keyboard (issue 2, 2027-01-02)
+
+`runtime/dotr_names.cpp`. NAME ENTRY is menu state 0x2738 of the function holding 0x2391bc; its cursor, letter in
+flight, length and letters are fixed globals at 0x1ed53c3..0x1ed53f3 (the file's header lists them). Every button is asked through
+0x203a40, so the port overrides that test and answers it by return address on this screen only: a typed letter moves the
+cursor to its cell and answers the ✕ test. The keys come from an SDL event watch in `dotr_main.cpp`, by the player's
+layout; while one is down the screen does not see the pad (X, C, V, Z... are also buttons).
+
+Tests without a keyboard: `DOTR_TYPE=<text>` (`<` Backspace, `>` Enter), or WM_KEYDOWN posted to the hidden window with
+`PS2X_INPUT_BACKGROUND=1` (a posted Shift does not hold: SDL lets go of one that is not really down).
+
 ### Models torn close up, cards behind Simon (fixed 2027-01-01: issues 4 and 5)
 
 - **The deck builder's 3D view** (TRIANGLE on a card, twice) tore the skinned parts of a model along the screen's
