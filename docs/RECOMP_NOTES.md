@@ -550,6 +550,16 @@ Tests without a keyboard: `DOTR_TYPE=<text>` (`<` Backspace, `>` Enter), or WM_K
   behind, and every pixel where something was drawn before them failed. A triangle with one Z and one Q (flat: no
   perspective, its coordinates divided already) now goes to the renderer with Q 1 (`triangle`, runtime/dotr_gs.cpp).
 
+### The long thin lines from the monsters in battle
+
+- The first vertex of some strips was thrown to the edge of the GS's coordinates (y 4095.94, or 0, 0). VU1's weighted
+  routine (0xaa0..0xcc8) runs its first bone with a zero weight over what the last packet left in vf7 and vf11 (0xb58,
+  0xb68), and counts on 0 times anything being 0. Those bits can read as a NaN in the host's floats: 0 * NaN is NaN, and
+  `fastRange` made it the largest magnitude. The fast arithmetic (`fast_*`, dotr_vu1.h) now holds its operands to the
+  PS2's range too (`fastOperand`), not only its results.
+- Checked by running a battle frame's VIF1 chain from a save state outside the game: 17 stray triangles before, 0 after,
+  the 19,720 triangles' screen positions the same as with the exact arithmetic (bozo/ops_vu0.h) everywhere.
+
 ## Stages
 
 1. Extract the disc (`scripts/extract_iso.sh`), check the executable. Done read-only; SHA-1 verified.
