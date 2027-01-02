@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.2.6] - 2027-01-02
+
 ### Fixed
 - Battles: some monsters had long thin lines running from their feet, jaws or riders to the edge of the screen. They are
   drawn whole.
